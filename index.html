@@ -4,193 +4,304 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#0b1020">
 <title>Grafik Analiz Botu</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#0b1020;color:#edf2ff;font-family:Arial,sans-serif}
 main{max-width:1100px;margin:auto;padding:22px}
-header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
-h1{font-size:25px;margin:5px 0}
-.sub{color:#91a1bd;font-size:13px}
-.tag{padding:8px 13px;border:1px solid #315d91;border-radius:20px;color:#9bc7ff}
-.panel{background:#151e32;border:1px solid #2a3853;border-radius:15px;padding:18px;margin-top:18px}
-h2{font-size:18px;margin:0 0 12px}
-.hint{font-size:13px;color:#9aa9c0;line-height:1.6}
-.uploads{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
-.upload{background:#0d1628;border:1px dashed #50617d;padding:13px;border-radius:12px}
-.upload b{display:block;margin-bottom:8px}
-input,select,textarea{width:100%;background:#0b1425;color:white;border:1px solid #34435e;border-radius:8px;padding:11px;margin-top:7px}
-input[type=file]{font-size:12px}
-.preview{width:100%;height:170px;object-fit:contain;background:#080d18;margin-top:10px;border-radius:8px;display:none}
-.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
-label{font-size:13px;color:#b7c5da}
-button{border:0;border-radius:9px;padding:14px;font-weight:bold;cursor:pointer}
-.primary{width:100%;background:#3479ee;color:white;margin-top:18px}
-.secondary{background:#263550;color:white}
-.notice{padding:13px;background:#302a19;border:1px solid #69552b;color:#f2d58d;border-radius:10px;font-size:13px;line-height:1.6;margin-top:15px}
-.status{font-size:13px;color:#a9bad2;margin-top:12px}
-.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
-.item{background:#0c1527;border:1px solid #2b3b58;border-radius:10px;padding:12px}
-.item small{color:#93a4bf;display:block}
-.item strong{display:block;margin-top:6px;overflow-wrap:anywhere}
-.result{display:none}
-.long{color:#28d5a1}.short{color:#ff7188}.wait{color:#f2ca69}
-.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
-.level{background:#0c1527;border:1px solid #34445f;padding:11px;border-radius:9px}
-.level small{display:block;color:#91a2be;font-size:11px}
-.level b{display:block;margin-top:7px}
-#chartResult{width:100%;border-radius:10px;margin-top:12px}
-.footer{font-size:12px;color:#8190a8;line-height:1.7;margin-top:20px}
+header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+h1{font-size:25px;margin:0}
+.sub{color:#91a1bd;font-size:13px;margin-top:8px}
+.panel{background:#151e32;border:1px solid #2a3853;border-radius:15px;padding:18px;margin:15px 0}
+h2{font-size:18px;margin:0 0 15px}
+label{display:block;color:#aab8d0;font-size:13px;margin-bottom:7px}
+input,select{width:100%;background:#0b1425;color:white;border:1px solid #34435e;border-radius:8px;padding:12px;font-size:15px}
+button{border:0;border-radius:9px;padding:14px 18px;font-weight:bold;cursor:pointer}
+.primary{background:#3478e5;color:white;width:100%;font-size:16px;margin-top:16px}
+.primary:disabled{opacity:.5;cursor:wait}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.field{margin-bottom:13px}
+.upload{background:#0d1628;border:1px dashed #50617e;border-radius:12px;padding:12px}
+.preview{width:100%;height:155px;object-fit:contain;background:#080d18;margin-top:10px;border-radius:8px;display:none}
+.hint{font-size:12px;color:#8798b5;line-height:1.6}
+.status{padding:12px;border-radius:9px;background:#0d1628;color:#b9c7df;margin-top:12px;font-size:14px}
+.result-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:9px}
+.metric{background:#0d1628;border:1px solid #34435e;padding:12px;border-radius:9px;min-width:0}
+.metric small{display:block;color:#91a1bd;margin-bottom:8px}
+.metric strong{overflow-wrap:anywhere;font-size:15px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.item{background:#0d1628;border:1px solid #34435e;border-radius:9px;padding:13px;margin-bottom:9px}
+.item small{display:block;color:#91a1bd;margin-bottom:7px}
+.item strong{white-space:pre-wrap;overflow-wrap:anywhere}
+.direction{font-size:26px;font-weight:bold;margin:8px 0}
+.long{color:#4de0ad}
+.short{color:#ff718c}
+.wait{color:#ffd36b}
+.hidden{display:none}
+ul{padding-left:20px;line-height:1.7;color:#c5d0e3}
+footer{color:#8494ae;font-size:12px;line-height:1.7;margin:20px 0}
 @media(max-width:700px){
-.uploads{grid-template-columns:1fr}
-.row,.grid{grid-template-columns:1fr}
-.levels{grid-template-columns:repeat(2,1fr)}
+main{padding:14px}
+.grid{grid-template-columns:1fr}
+.result-grid{grid-template-columns:repeat(2,1fr)}
+.two{grid-template-columns:1fr}
+h1{font-size:21px}
 }
 </style>
 </head>
 <body>
 <main>
 <header>
-<div>
-<h1>◈ GRAFİK ANALİZ BOTU</h1>
-<div class="sub">4H Trend · 1H Market Structure · 15M Entry Confirmation</div>
-</div>
-<span class="tag">TECHNICAL ANALYSIS V1</span>
+ <div>
+  <h1>◇ Grafik Analiz Botu</h1>
+  <div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div>
+ </div>
+ <div class="sub">Yapay Zekâ Destekli Teknik Analiz</div>
 </header>
 
 <section class="panel">
-<h2>01 — Grafik yükleme</h2>
-<div class="hint">
-TradingView üzerinden aynı paritenin üç zaman diliminin ekran görüntülerini yükle. Fiyat skalası, parite adı ve zaman dilimi görünür olsun.
-</div>
-
-<div class="uploads">
-<div class="upload">
-<b>4 SAATLİK — ANA TREND</b>
-<div class="hint">Trend, ana destek ve direnç</div>
-<input type="file" id="f4" accept="image/*">
-<img id="p4" class="preview">
-</div>
-<div class="upload">
-<b>1 SAATLİK — PİYASA YAPISI</b>
-<div class="hint">BOS, CHoCH, likidite ve bölgeler</div>
-<input type="file" id="f1" accept="image/*">
-<img id="p1" class="preview">
-</div>
-<div class="upload">
-<b>15 DAKİKALIK — GİRİŞ</b>
-<div class="hint">Kırılım, retest ve mum teyidi</div>
-<input type="file" id="f15" accept="image/*">
-<img id="p15" class="preview">
-</div>
-</div>
-
-<div class="row">
-<label>Parite
-<input id="pair" placeholder="Örnek: BTCUSDT">
-</label>
-<label>Borsa
-<select id="exchange">
-<option>Binance</option>
-<option>Bybit</option>
-<option>OKX</option>
-<option>Diğer</option>
-</select>
-</label>
-</div>
-
-<div class="row">
-<label>Mevcut fiyat (isteğe bağlı)
-<input id="price" type="number" step="any" placeholder="Güncel fiyat">
-</label>
-<label>İşlem tercihi
-<select id="risk">
-<option value="normal">Dengeli risk</option>
-<option value="low">Düşük risk</option>
-<option value="high">Yüksek risk</option>
-</select>
-</label>
-</div>
-
-<button class="primary" id="analyze">ÜÇ GRAFİĞİ ANALİZ ET</button>
-<div class="status" id="status">Henüz grafik yüklenmedi.</div>
-
-<div class="notice">
-<b>Analiz motoru bağlantısı bekleniyor.</b><br>
-Bu sürüm görselleri yükler ve analiz için hazırlar. Gerçek yapay zekâ analizi için güvenli sunucu bağlantısı kurulmalıdır. Bu bağlantı olmadan sahte işlem sinyali üretilmez.
-</div>
+ <h2>01 — İşlem bilgileri</h2>
+ <div class="grid">
+  <div class="field">
+   <label>Parite</label>
+   <input id="pair" placeholder="BTCUSDT" value="BTCUSDT">
+  </div>
+  <div class="field">
+   <label>Borsa</label>
+   <select id="exchange">
+    <option>Binance</option>
+    <option>Bybit</option>
+    <option>OKX</option>
+    <option>TradingView</option>
+    <option>Diğer</option>
+   </select>
+  </div>
+  <div class="field">
+   <label>Mevcut fiyat (isteğe bağlı)</label>
+   <input id="price" placeholder="Örn: 95000">
+  </div>
+ </div>
 </section>
 
 <section class="panel">
-<h2>02 — Analiz kapsamı</h2>
-<div class="grid">
-<div class="item"><small>ANA TREND</small><strong>Yükseliş / Düşüş / Yatay</strong></div>
-<div class="item"><small>PİYASA YAPISI</small><strong>BOS / CHoCH / HH / HL / LH / LL</strong></div>
-<div class="item"><small>DESTEK BÖLGELERİ</small><strong>Support 1 / Support 2</strong></div>
-<div class="item"><small>DİRENÇ BÖLGELERİ</small><strong>Resistance 1 / Resistance 2</strong></div>
-<div class="item"><small>KIRILIM</small><strong>Breakout / Fakeout</strong></div>
-<div class="item"><small>GERİ TEST</small><strong>Breakout Retest / Pullback</strong></div>
-<div class="item"><small>FORMASYONLAR</small><strong>Bayrak / Flama / Üçgen / Fincan / Wolfe Wave</strong></div>
-<div class="item"><small>FİBONACCİ</small><strong>Geri çekilme ve hedef bölgeleri</strong></div>
-<div class="item"><small>LİKİDİTE</small><strong>Likidite süpürmesi / Stop avı</strong></div>
-<div class="item"><small>MUM TEYİDİ</small><strong>Güçlü mum / Pin bar / Engulfing</strong></div>
-</div>
+ <h2>02 — TradingView grafiklerini yükle</h2>
+ <div class="grid">
+  <div class="upload">
+   <label>4 Saatlik Grafik (4H)</label>
+   <input type="file" id="h4" accept="image/png,image/jpeg,image/webp">
+   <img id="p4" class="preview">
+   <div class="hint">Ana trend ve büyük seviyeler</div>
+  </div>
+  <div class="upload">
+   <label>1 Saatlik Grafik (1H)</label>
+   <input type="file" id="h1" accept="image/png,image/jpeg,image/webp">
+   <img id="p1" class="preview">
+   <div class="hint">Piyasa yapısı ve kırılımlar</div>
+  </div>
+  <div class="upload">
+   <label>15 Dakikalık Grafik (15M)</label>
+   <input type="file" id="m15" accept="image/png,image/jpeg,image/webp">
+   <img id="p15" class="preview">
+   <div class="hint">Giriş teyidi ve retest</div>
+  </div>
+ </div>
+ <p class="hint">Grafiklerde parite, zaman dilimi, mumlar ve fiyat ölçeği mümkün olduğunca görünür olsun. Net ekran görüntüleri daha iyi analiz sağlar.</p>
+ <button class="primary" id="analyze">ÜÇ GRAFİĞİ ANALİZ ET</button>
+ <div id="status" class="status">Analiz için üç grafiği yükle.</div>
 </section>
 
-<section class="panel result" id="result">
-<h2>03 — İşlem planı</h2>
-<div id="direction" class="wait" style="font-size:27px;font-weight:bold">BEKLE</div>
-<p id="reason" class="hint"></p>
-<div class="levels">
-<div class="level"><small>GİRİŞ</small><b id="entry">—</b></div>
-<div class="level"><small>STOP LOSS</small><b id="stop">—</b></div>
-<div class="level"><small>TP1</small><b id="tp1">—</b></div>
-<div class="level"><small>TP2</small><b id="tp2">—</b></div>
-<div class="level"><small>TP3</small><b id="tp3">—</b></div>
-</div>
-<div class="grid" style="margin-top:12px">
-<div class="item"><small>DESTEK</small><strong id="supports">—</strong></div>
-<div class="item"><small>DİRENÇ</small><strong id="resistances">—</strong></div>
-<div class="item"><small>KIRILIM / RETEST</small><strong id="retest">—</strong></div>
-<div class="item"><small>RİSK / GETİRİ</small><strong id="rr">—</strong></div>
-</div>
-<p id="structure" class="hint"></p>
+<section class="panel hidden" id="results">
+ <h2>03 — Analiz sonucu</h2>
+ <div id="direction" class="direction wait">BEKLE</div>
+ <div id="confidence" class="sub"></div>
+ <p id="reason" class="hint"></p>
+
+ <h2 style="margin-top:22px">İşlem planı</h2>
+ <div class="result-grid">
+  <div class="metric"><small>GİRİŞ</small><strong id="entry">—</strong></div>
+  <div class="metric"><small>STOP LOSS</small><strong id="sl">—</strong></div>
+  <div class="metric"><small>TP1</small><strong id="tp1">—</strong></div>
+  <div class="metric"><small>TP2</small><strong id="tp2">—</strong></div>
+  <div class="metric"><small>TP3</small><strong id="tp3">—</strong></div>
+ </div>
+
+ <h2 style="margin-top:22px">Piyasa analizi</h2>
+ <div class="two">
+  <div class="item"><small>4H ANA TREND</small><strong id="trend">—</strong></div>
+  <div class="item"><small>1H PİYASA YAPISI</small><strong id="structure">—</strong></div>
+  <div class="item"><small>SEÇİLEN GİRİŞ STRATEJİSİ</small><strong id="method">—</strong></div>
+  <div class="item"><small>RİSK / GETİRİ</small><strong id="rr">—</strong></div>
+  <div class="item"><small>DESTEK 1 / 2</small><strong id="support">—</strong></div>
+  <div class="item"><small>DİRENÇ 1 / 2</small><strong id="resistance">—</strong></div>
+  <div class="item"><small>KIRILIM</small><strong id="breakout">—</strong></div>
+  <div class="item"><small>RETEST / PULLBACK</small><strong id="retest">—</strong></div>
+  <div class="item"><small>FIBONACCI</small><strong id="fib">—</strong></div>
+  <div class="item"><small>LİKİDİTE</small><strong id="liquidity">—</strong></div>
+  <div class="item"><small>FORMASYONLAR</small><strong id="patterns">—</strong></div>
+  <div class="item"><small>İŞLEMİN GEÇERSİZ OLDUĞU DURUM</small><strong id="invalid">—</strong></div>
+ </div>
+ <div class="item"><small>ANALİZ AÇIKLAMASI</small><strong id="explanation">—</strong></div>
+ <div class="item"><small>UYARILAR</small><ul id="warnings"></ul></div>
 </section>
 
-<div class="footer">
-Bu araç otomatik alım satım yapmaz. Teknik analiz senaryoları kesin değildir. Giriş, stop ve hedef seviyeleri işlem öncesinde doğrulanmalıdır. Finansal danışmanlık değildir.
-</div>
+<footer>
+Bu araç otomatik alım satım yapmaz. Teknik analiz olasılık senaryosudur; kesin sonuç veya kazanç garantisi değildir. Görselde okunmayan fiyat seviyeleri tahmin edilmemelidir. İşlem öncesinde seviyeleri TradingView üzerinde doğrula.
+</footer>
 </main>
 
 <script>
-const ids=["f4","f1","f15"];
-ids.forEach((id,i)=>{
- document.getElementById(id).addEventListener("change",e=>{
-  const file=e.target.files[0];
-  const img=document.getElementById(["p4","p1","p15"][i]);
-  if(!file)return;
-  if(!file.type.startsWith("image/")){
-   alert("Lütfen resim dosyası yükle.");e.target.value="";return;
+const API = "https://grafik-analiz-api.mahmutfezlek.workers.dev/analyze";
+
+const fields = [
+ ["entry","entry_zone"],["sl","stop_loss"],
+ ["tp1","tp1"],["tp2","tp2"],["tp3","tp3"],
+ ["trend","trend_4h"],["structure","structure_1h"],
+ ["method","entry_method"],["rr","risk_reward"],
+ ["support","support_1"],["resistance","resistance_1"],
+ ["breakout","breakout"],["retest","retest"],
+ ["fib","fibonacci"],["liquidity","liquidity"],
+ ["patterns","patterns"],["invalid","invalid_condition"],
+ ["explanation","reason"]
+];
+
+function showImage(inputId, previewId) {
+ const input = document.getElementById(inputId);
+ const preview = document.getElementById(previewId);
+ input.addEventListener("change", () => {
+  const file = input.files[0];
+  if (!file) return;
+  if (!file.type.startsWith("image/")) {
+   alert("Lütfen bir grafik görseli seç.");
+   input.value = "";
+   return;
   }
-  img.src=URL.createObjectURL(file);
-  img.style.display="block";
-  updateStatus();
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = "block";
  });
-});
-function updateStatus(){
- const count=ids.filter(id=>document.getElementById(id).files.length).length;
- document.getElementById("status").textContent=count+"/3 grafik yüklendi.";
 }
-document.getElementById("analyze").addEventListener("click",()=>{
- const pair=document.getElementById("pair").value.trim();
- const ready=ids.every(id=>document.getElementById(id).files.length);
- if(!ready){alert("Önce 4H, 1H ve 15M grafiklerinin üçünü de yükle.");return;}
- if(!pair){alert("Parite adını gir. Örnek: BTCUSDT");return;}
- document.getElementById("result").style.display="block";
- document.getElementById("direction").textContent="BEKLE — ANALİZ BAĞLANTISI GEREKLİ";
- document.getElementById("reason").textContent=
- "Grafikler yüklendi. "+pair+" için gerçek analiz henüz çalıştırılmadı. Yapay zekâ sunucusu bağlandığında yön, destek, direnç, breakout, retest, giriş, stop ve hedefler burada gösterilecek.";
- document.getElementById("result").scrollIntoView({behavior:"smooth"});
+
+showImage("h4","p4");
+showImage("h1","p1");
+showImage("m15","p15");
+
+function imageToDataURL(file) {
+ return new Promise((resolve,reject) => {
+  const reader = new FileReader();
+  reader.onerror = () => reject(new Error("Görsel okunamadı."));
+  reader.onload = () => {
+   const img = new Image();
+   img.onerror = () => reject(new Error("Görsel açılamadı."));
+   img.onload = () => {
+    const max = 1800;
+    const scale = Math.min(1,max / Math.max(img.width,img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width*scale);
+    canvas.height = Math.round(img.height*scale);
+    const ctx = canvas.getContext("2d");
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    resolve(canvas.toDataURL("image/jpeg",0.88));
+   };
+   img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+ });
+}
+
+function put(id,value) {
+ document.getElementById(id).textContent =
+  value === undefined || value === null || value === "" ? "—" : String(value);
+}
+
+document.getElementById("analyze").addEventListener("click", async () => {
+ const button = document.getElementById("analyze");
+ const status = document.getElementById("status");
+ const pair = document.getElementById("pair").value.trim().toUpperCase();
+
+ const files = {
+  h4:document.getElementById("h4").files[0],
+  h1:document.getElementById("h1").files[0],
+  m15:document.getElementById("m15").files[0]
+ };
+
+ if (!pair) {
+  status.textContent = "Önce parite adını yaz.";
+  return;
+ }
+
+ if (!files.h4 || !files.h1 || !files.m15) {
+  status.textContent = "Lütfen 4H, 1H ve 15M grafiklerinin üçünü de yükle.";
+  return;
+ }
+
+ button.disabled = true;
+ button.textContent = "GRAFİKLER İNCELENİYOR...";
+ status.textContent = "Görseller hazırlanıyor. Lütfen bekle.";
+
+ document.getElementById("results").classList.add("hidden");
+
+ try {
+  const images = {
+   h4:await imageToDataURL(files.h4),
+   h1:await imageToDataURL(files.h1),
+   m15:await imageToDataURL(files.m15)
+  };
+
+  status.textContent = "Yapay zekâ üç zaman dilimini karşılaştırıyor...";
+
+  const response = await fetch(API,{
+   method:"POST",
+   headers:{"Content-Type":"application/json"},
+   body:JSON.stringify({
+    pair,
+    exchange:document.getElementById("exchange").value,
+    price:document.getElementById("price").value.trim(),
+    images
+   })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.ok) {
+   throw new Error(data.details || data.error || "Analiz isteği başarısız.");
+  }
+
+  const a = data.analysis || {};
+
+  fields.forEach(([element,key]) => put(element,a[key]));
+
+  const direction = String(a.direction || "BEKLE").toUpperCase();
+  const directionEl = document.getElementById("direction");
+  directionEl.textContent = direction;
+  directionEl.className = "direction " +
+   (direction === "LONG" ? "long" :
+    direction === "SHORT" ? "short" : "wait");
+
+  put("confidence","Güven değerlendirmesi: " + (a.confidence || "Belirtilmedi"));
+
+  const supports = [a.support_1,a.support_2].filter(Boolean).join(" / ");
+  const resistances = [a.resistance_1,a.resistance_2].filter(Boolean).join(" / ");
+  put("support",supports);
+  put("resistance",resistances);
+
+  const warnings = document.getElementById("warnings");
+  warnings.replaceChildren();
+  (Array.isArray(a.warnings) ? a.warnings : []).forEach(w => {
+   const li = document.createElement("li");
+   li.textContent = w;
+   warnings.appendChild(li);
+  });
+
+  document.getElementById("results").classList.remove("hidden");
+  status.textContent = "Analiz tamamlandı. Sonuçları dikkatle incele.";
+  document.getElementById("results").scrollIntoView({behavior:"smooth"});
+
+ } catch (error) {
+  status.textContent = "Hata: " + error.message;
+ } finally {
+  button.disabled = false;
+  button.textContent = "ÜÇ GRAFİĞİ ANALİZ ET";
+ }
 });
 </script>
 </body>
