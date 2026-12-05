@@ -1,0 +1,197 @@
+
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grafik Analiz Botu</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1020;color:#edf2ff;font-family:Arial,sans-serif}
+main{max-width:1100px;margin:auto;padding:22px}
+header{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+h1{font-size:25px;margin:5px 0}
+.sub{color:#91a1bd;font-size:13px}
+.tag{padding:8px 13px;border:1px solid #315d91;border-radius:20px;color:#9bc7ff}
+.panel{background:#151e32;border:1px solid #2a3853;border-radius:15px;padding:18px;margin-top:18px}
+h2{font-size:18px;margin:0 0 12px}
+.hint{font-size:13px;color:#9aa9c0;line-height:1.6}
+.uploads{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-top:16px}
+.upload{background:#0d1628;border:1px dashed #50617d;padding:13px;border-radius:12px}
+.upload b{display:block;margin-bottom:8px}
+input,select,textarea{width:100%;background:#0b1425;color:white;border:1px solid #34435e;border-radius:8px;padding:11px;margin-top:7px}
+input[type=file]{font-size:12px}
+.preview{width:100%;height:170px;object-fit:contain;background:#080d18;margin-top:10px;border-radius:8px;display:none}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:14px}
+label{font-size:13px;color:#b7c5da}
+button{border:0;border-radius:9px;padding:14px;font-weight:bold;cursor:pointer}
+.primary{width:100%;background:#3479ee;color:white;margin-top:18px}
+.secondary{background:#263550;color:white}
+.notice{padding:13px;background:#302a19;border:1px solid #69552b;color:#f2d58d;border-radius:10px;font-size:13px;line-height:1.6;margin-top:15px}
+.status{font-size:13px;color:#a9bad2;margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.item{background:#0c1527;border:1px solid #2b3b58;border-radius:10px;padding:12px}
+.item small{color:#93a4bf;display:block}
+.item strong{display:block;margin-top:6px;overflow-wrap:anywhere}
+.result{display:none}
+.long{color:#28d5a1}.short{color:#ff7188}.wait{color:#f2ca69}
+.levels{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:12px}
+.level{background:#0c1527;border:1px solid #34445f;padding:11px;border-radius:9px}
+.level small{display:block;color:#91a2be;font-size:11px}
+.level b{display:block;margin-top:7px}
+#chartResult{width:100%;border-radius:10px;margin-top:12px}
+.footer{font-size:12px;color:#8190a8;line-height:1.7;margin-top:20px}
+@media(max-width:700px){
+.uploads{grid-template-columns:1fr}
+.row,.grid{grid-template-columns:1fr}
+.levels{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<main>
+<header>
+<div>
+<h1>◈ GRAFİK ANALİZ BOTU</h1>
+<div class="sub">4H Trend · 1H Market Structure · 15M Entry Confirmation</div>
+</div>
+<span class="tag">TECHNICAL ANALYSIS V1</span>
+</header>
+
+<section class="panel">
+<h2>01 — Grafik yükleme</h2>
+<div class="hint">
+TradingView üzerinden aynı paritenin üç zaman diliminin ekran görüntülerini yükle. Fiyat skalası, parite adı ve zaman dilimi görünür olsun.
+</div>
+
+<div class="uploads">
+<div class="upload">
+<b>4 SAATLİK — ANA TREND</b>
+<div class="hint">Trend, ana destek ve direnç</div>
+<input type="file" id="f4" accept="image/*">
+<img id="p4" class="preview">
+</div>
+<div class="upload">
+<b>1 SAATLİK — PİYASA YAPISI</b>
+<div class="hint">BOS, CHoCH, likidite ve bölgeler</div>
+<input type="file" id="f1" accept="image/*">
+<img id="p1" class="preview">
+</div>
+<div class="upload">
+<b>15 DAKİKALIK — GİRİŞ</b>
+<div class="hint">Kırılım, retest ve mum teyidi</div>
+<input type="file" id="f15" accept="image/*">
+<img id="p15" class="preview">
+</div>
+</div>
+
+<div class="row">
+<label>Parite
+<input id="pair" placeholder="Örnek: BTCUSDT">
+</label>
+<label>Borsa
+<select id="exchange">
+<option>Binance</option>
+<option>Bybit</option>
+<option>OKX</option>
+<option>Diğer</option>
+</select>
+</label>
+</div>
+
+<div class="row">
+<label>Mevcut fiyat (isteğe bağlı)
+<input id="price" type="number" step="any" placeholder="Güncel fiyat">
+</label>
+<label>İşlem tercihi
+<select id="risk">
+<option value="normal">Dengeli risk</option>
+<option value="low">Düşük risk</option>
+<option value="high">Yüksek risk</option>
+</select>
+</label>
+</div>
+
+<button class="primary" id="analyze">ÜÇ GRAFİĞİ ANALİZ ET</button>
+<div class="status" id="status">Henüz grafik yüklenmedi.</div>
+
+<div class="notice">
+<b>Analiz motoru bağlantısı bekleniyor.</b><br>
+Bu sürüm görselleri yükler ve analiz için hazırlar. Gerçek yapay zekâ analizi için güvenli sunucu bağlantısı kurulmalıdır. Bu bağlantı olmadan sahte işlem sinyali üretilmez.
+</div>
+</section>
+
+<section class="panel">
+<h2>02 — Analiz kapsamı</h2>
+<div class="grid">
+<div class="item"><small>ANA TREND</small><strong>Yükseliş / Düşüş / Yatay</strong></div>
+<div class="item"><small>PİYASA YAPISI</small><strong>BOS / CHoCH / HH / HL / LH / LL</strong></div>
+<div class="item"><small>DESTEK BÖLGELERİ</small><strong>Support 1 / Support 2</strong></div>
+<div class="item"><small>DİRENÇ BÖLGELERİ</small><strong>Resistance 1 / Resistance 2</strong></div>
+<div class="item"><small>KIRILIM</small><strong>Breakout / Fakeout</strong></div>
+<div class="item"><small>GERİ TEST</small><strong>Breakout Retest / Pullback</strong></div>
+<div class="item"><small>FORMASYONLAR</small><strong>Bayrak / Flama / Üçgen / Fincan / Wolfe Wave</strong></div>
+<div class="item"><small>FİBONACCİ</small><strong>Geri çekilme ve hedef bölgeleri</strong></div>
+<div class="item"><small>LİKİDİTE</small><strong>Likidite süpürmesi / Stop avı</strong></div>
+<div class="item"><small>MUM TEYİDİ</small><strong>Güçlü mum / Pin bar / Engulfing</strong></div>
+</div>
+</section>
+
+<section class="panel result" id="result">
+<h2>03 — İşlem planı</h2>
+<div id="direction" class="wait" style="font-size:27px;font-weight:bold">BEKLE</div>
+<p id="reason" class="hint"></p>
+<div class="levels">
+<div class="level"><small>GİRİŞ</small><b id="entry">—</b></div>
+<div class="level"><small>STOP LOSS</small><b id="stop">—</b></div>
+<div class="level"><small>TP1</small><b id="tp1">—</b></div>
+<div class="level"><small>TP2</small><b id="tp2">—</b></div>
+<div class="level"><small>TP3</small><b id="tp3">—</b></div>
+</div>
+<div class="grid" style="margin-top:12px">
+<div class="item"><small>DESTEK</small><strong id="supports">—</strong></div>
+<div class="item"><small>DİRENÇ</small><strong id="resistances">—</strong></div>
+<div class="item"><small>KIRILIM / RETEST</small><strong id="retest">—</strong></div>
+<div class="item"><small>RİSK / GETİRİ</small><strong id="rr">—</strong></div>
+</div>
+<p id="structure" class="hint"></p>
+</section>
+
+<div class="footer">
+Bu araç otomatik alım satım yapmaz. Teknik analiz senaryoları kesin değildir. Giriş, stop ve hedef seviyeleri işlem öncesinde doğrulanmalıdır. Finansal danışmanlık değildir.
+</div>
+</main>
+
+<script>
+const ids=["f4","f1","f15"];
+ids.forEach((id,i)=>{
+ document.getElementById(id).addEventListener("change",e=>{
+  const file=e.target.files[0];
+  const img=document.getElementById(["p4","p1","p15"][i]);
+  if(!file)return;
+  if(!file.type.startsWith("image/")){
+   alert("Lütfen resim dosyası yükle.");e.target.value="";return;
+  }
+  img.src=URL.createObjectURL(file);
+  img.style.display="block";
+  updateStatus();
+ });
+});
+function updateStatus(){
+ const count=ids.filter(id=>document.getElementById(id).files.length).length;
+ document.getElementById("status").textContent=count+"/3 grafik yüklendi.";
+}
+document.getElementById("analyze").addEventListener("click",()=>{
+ const pair=document.getElementById("pair").value.trim();
+ const ready=ids.every(id=>document.getElementById(id).files.length);
+ if(!ready){alert("Önce 4H, 1H ve 15M grafiklerinin üçünü de yükle.");return;}
+ if(!pair){alert("Parite adını gir. Örnek: BTCUSDT");return;}
+ document.getElementById("result").style.display="block";
+ document.getElementById("direction").textContent="BEKLE — ANALİZ BAĞLANTISI GEREKLİ";
+ document.getElementById("reason").textContent=
+ "Grafikler yüklendi. "+pair+" için gerçek analiz henüz çalıştırılmadı. Yapay zekâ sunucusu bağlandığında yön, destek, direnç, breakout, retest, giriş, stop ve hedefler burada gösterilecek.";
+ document.getElementById("result").scrollIntoView({behavior:"smooth"});
+});
+</script>
+</body>
+</html>
