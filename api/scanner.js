@@ -1,24 +1,11 @@
-const json = (data, status = 200) => ({
-  statusCode: status,
-  headers: {
-    "Content-Type": "application/json; charset=utf-8",
-    "Cache-Control": "no-store",
-    "Access-Control-Allow-Origin": "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type"
-  },
-  body: JSON.stringify(data)
-});
-
-const BASE = "https://fapi.binance.com";
-const ema = (values, period) => {
+const EMA = (values, period) => {
   if (values.length < period) return null;
   let value = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
   const k = 2 / (period + 1);
   for (let i = period; i < values.length; i++) value = values[i] * k + value * (1 - k);
   return value;
 };
-const rsi = values => {
+const RSI = values => {
   if (values.length < 15) return 50;
   let gains = 0, losses = 0;
   for (let i = values.length - 14; i < values.length; i++) {
@@ -28,39 +15,49 @@ const rsi = values => {
   }
   return losses ? 100 - 100 / (1 + gains / losses) : 100;
 };
-async function binance(path) {
-  const response = await fetch(BASE + path, { headers: { "Accept": "application/json" } });
-  if (!response.ok) throw new Error("Binance API HTTP " + response.status + " (" + path.split("?")[0] + ")");
-  return response.json();
+async function bybit(path) {
+  const response = await fetch("https://api.bybit.com" + path, {
+    headers: { "Accept": "application/json" }
+  });
+  if (!response.ok) throw new Error("Bybit API HTTP " + response.status + " (" + path.split("?")[0] + ")");
+  const data = await response.json();
+  if (data.retCode !== 0) throw new Error("Bybit API " + data.retCode + ": " + data.retMsg);
+  return data.result;
 }
-async function klines(symbol, interval, limit = 100) {
-  const rows = await binance("/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit);
-  const close = rows.map(row => Number(row[4]));
-  const volume = rows.map(row => Number(row[5]));
-  return { rows, close, volume };
+async function candles(symbol, interval) {
+  const result = await bybit("/v5/market/kline?category=linear&symbol=" +
+    encodeURIComponent(symbol) + "&interval=" + interval + "&limit=100");
+  const rows = result.list.slice().reverse();
+  return {
+    rows,
+    close: rows.map(row => Number(row[4])),
+    volume: rows.map(row => Number(row[5]))
+  };
 }
-async function analyzeSymbol(symbol) {
-  const [fourHour, oneHour, fifteen] = await Promise.all([
-    klines(symbol, "4h"), klines(symbol, "1h"), klines(symbol, "15m")
+async function analyze(symbol, ticker) {
+  const [h4, h1, m15] = await Promise.all([
+    candles(symbol, "240"), candles(symbol, "60"), candles(symbol, "15")
   ]);
-  const c = fifteen.close, v = fifteen.volume, last = c[c.length - 1];
-  const e20 = ema(c, 20), e50 = ema(c, 50);
-  const averageVolume = v.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
-  const volumeRatio = averageVolume ? v[v.length - 1] / averageVolume : 0;
-  const previous = fifteen.rows.slice(-21, -1);
-  const high = Math.max(...previous.map(row => Number(row[2])));
-  const low = Math.min(...previous.map(row => Number(row[3])));
-  const fourHourTrend = fourHour.close.at(-1) > ema(fourHour.close, 20);
-  const oneHourTrend = oneHour.close.at(-1) > ema(oneHour.close, 20);
-  const momentum = e20 > e50;
-  const strength = rsi(c);
-  const score = (fourHourTrend ? 25 : -25) + (oneHourTrend ? 20 : -20) +
-    (momentum ? 20 : -20) + (last > high ? 20 : last < low ? -20 : 0) +
+  const close = m15.close, volume = m15.volume;
+  const price = Number(ticker.lastPrice);
+  const ema20 = EMA(close, 20), ema50 = EMA(close, 50);
+  const averageVolume = volume.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
+  const volumeRatio = averageVolume ? volume[volume.length - 1] / averageVolume : 0;
+  const previous = m15.rows.slice(-21, -1);
+  const resistance = Math.max(...previous.map(row => Number(row[2])));
+  const support = Math.min(...previous.map(row => Number(row[3])));
+  const trend4h = h4.close.at(-1) > EMA(h4.close, 20);
+  const trend1h = h1.close.at(-1) > EMA(h1.close, 20);
+  const momentum = ema20 > ema50;
+  const strength = RSI(close);
+  const score = (trend4h ? 25 : -25) + (trend1h ? 20 : -20) +
+    (momentum ? 20 : -20) + (price > resistance ? 20 : price < support ? -20 : 0) +
     (volumeRatio > 1.5 ? 10 : 0) + (strength > 72 ? -10 : strength < 28 ? 10 : 0);
   return {
     symbol, direction: score >= 45 ? "LONG" : score <= -45 ? "SHORT" : "TAKİP",
-    score, price: last, change24h: 0, rsi: Number(strength.toFixed(1)),
-    volumeRatio: Number(volumeRatio.toFixed(2)), support: low, resistance: high
+    score, price, change24h: Number(ticker.price24hPcnt) * 100,
+    rsi: Number(strength.toFixed(1)), volumeRatio: Number(volumeRatio.toFixed(2)),
+    support, resistance, quoteVolume: Number(ticker.turnover24h)
   };
 }
 export default async function handler(req, res) {
@@ -71,32 +68,40 @@ export default async function handler(req, res) {
   }
   if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
   try {
-    const [exchangeInfo, tickers] = await Promise.all([
-      binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
+    const [instruments, tickers] = await Promise.all([
+      bybit("/v5/market/instruments-info?category=linear&limit=1000"),
+      bybit("/v5/market/tickers?category=linear")
     ]);
-    const allowed = new Set(exchangeInfo.symbols
-      .filter(item => item.status === "TRADING" && item.contractType === "PERPETUAL" && item.quoteAsset === "USDT")
+    const perpetuals = new Set(instruments.list
+      .filter(item => item.status === "Trading" && item.contractType === "LinearPerpetual" &&
+        item.quoteCoin === "USDT" && item.settleCoin === "USDT")
       .map(item => item.symbol));
-    const top = tickers.filter(item => allowed.has(item.symbol))
-      .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(0, 15);
+    const top = tickers.list.filter(item => perpetuals.has(item.symbol))
+      .sort((a, b) => Number(b.turnover24h) - Number(a.turnover24h))
+      .slice(0, 15);
     const results = [];
     for (let i = 0; i < top.length; i += 5) {
       const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
-        try {
-          const result = await analyzeSymbol(ticker.symbol);
-          result.change24h = Number(ticker.priceChangePercent);
-          result.quoteVolume = Number(ticker.quoteVolume);
-          return result;
-        } catch (error) {
-          return { symbol: ticker.symbol, error: error.message };
-        }
+        try { return await analyze(ticker.symbol, ticker); }
+        catch (error) { return { symbol: ticker.symbol, error: error.message }; }
       }));
-      results.push(...batch.filter(Boolean));
+      results.push(...batch);
     }
     const valid = results.filter(item => !item.error)
       .sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
-    return res.status(200).json({ ok: true, source: "Binance USD-M Futures via Vercel", results: valid, failed: results.length - valid.length, updatedAt: new Date().toISOString() });
+    return res.status(200).json({
+      ok: valid.length > 0,
+      source: "Bybit USDT Perpetual via Vercel",
+      exchange: "Bybit",
+      results: valid,
+      failed: results.length - valid.length,
+      updatedAt: new Date().toISOString(),
+      error: valid.length ? undefined : "Bybit verisi alınamadı. Vercel sunucusunun Bybit API erişimini kontrol edin."
+    });
   } catch (error) {
-    return res.status(502).json({ ok: false, error: error.message || "Binance bağlantı hatası", source: "Vercel serverless proxy" });
+    return res.status(502).json({
+      ok: false, source: "Bybit V5 public market API",
+      error: error.message || "Bybit bağlantı hatası"
+    });
   }
 }
