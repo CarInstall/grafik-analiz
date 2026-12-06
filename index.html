@@ -48,6 +48,8 @@ main{padding:14px}
 .two{grid-template-columns:1fr}
 h1{font-size:21px}
 }
+
+.scanner-table{width:100%;border-collapse:collapse;font-size:13px}.scanner-table th,.scanner-table td{padding:10px 7px;border-bottom:1px solid #2a3853;text-align:left;white-space:nowrap}.scanner-table th{color:#91a1bd;font-weight:600}.scanner-wrap{overflow:auto}.pill{padding:4px 8px;border-radius:20px;font-weight:bold;font-size:11px}.pill-long{background:#123e35;color:#4de0ad}.pill-short{background:#451d2a;color:#ff718c}.pill-watch{background:#46391b;color:#ffd36b}.scan-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.scan-actions button{background:#263b5e;color:#fff}.scan-actions button:disabled{opacity:.5}.scan-meta{color:#91a1bd;font-size:12px;margin-top:9px}
 </style>
 </head>
 <body>
@@ -85,7 +87,7 @@ h1{font-size:21px}
 </section>
 
 <section class="panel">
- <h2>02 — TradingView grafiklerini yükle</h2>
+ <h2>03 — TradingView grafiklerini yükle</h2>
  <div class="grid">
   <div class="upload">
    <label>4 Saatlik Grafik (4H)</label>
@@ -112,7 +114,7 @@ h1{font-size:21px}
 </section>
 
 <section class="panel hidden" id="results">
- <h2>03 — Analiz sonucu</h2>
+ <h2>04 — Analiz sonucu</h2>
  <div id="direction" class="direction wait">BEKLE</div>
  <div id="confidence" class="sub"></div>
  <p id="reason" class="hint"></p>
@@ -151,7 +153,7 @@ Bu araç otomatik alım satım yapmaz. Teknik analiz olasılık senaryosudur; ke
 </main>
 
 <script>
-const API = "https://grafik-analiz-api.mahmutfezlek.workers.dev/analyze";
+const API = "https://chart-pattern-ai-api.mahmutfezlek.workers.dev";
 
 const fields = [
  ["entry","entry_zone"],["sl","stop_loss"],
@@ -164,6 +166,29 @@ const fields = [
  ["patterns","patterns"],["invalid","invalid_condition"],
  ["explanation","reason"]
 ];
+
+const SCAN_API = API + "/scanner";
+let scanBusy=false;
+function fmtPrice(v){if(v===null||v===undefined)return "—";return Number(v).toLocaleString("en-US",{maximumFractionDigits:8});}
+async function runScan(){
+ if(scanBusy)return;scanBusy=true;
+ const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus"),rows=document.getElementById("scanRows");
+ btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="Binance Futures pariteleri analiz ediliyor; bu işlem biraz sürebilir.";
+ try{
+  const r=await fetch(SCAN_API);const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Tarama başarısız");
+  rows.replaceChildren();
+  (d.results||[]).forEach(x=>{
+   const tr=document.createElement("tr"),tds=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(x.volumeRatio||0).toFixed(2)+"x"];
+   tds.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===1){const span=document.createElement("span");span.className="pill "+(v==="LONG"?"pill-long":v==="SHORT"?"pill-short":"pill-watch");span.textContent=v;td.replaceChildren(span)}tr.appendChild(td)});
+   tr.style.cursor="pointer";tr.title="Bu pariteyi grafik analizine aktar";tr.addEventListener("click",()=>{document.getElementById("pair").value=x.symbol;document.getElementById("price").value=x.price;document.getElementById("pair").scrollIntoView({behavior:"smooth",block:"center"});});rows.appendChild(tr);
+  });
+  status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.results||[]).length+" sözleşme · Kaynak: Binance USD-M Futures";
+ }catch(e){status.textContent="Tarama hatası: "+e.message;rows.innerHTML='<tr><td colspan="7">Veri alınamadı. Biraz sonra tekrar dene.</td></tr>'}
+ finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
+}
+document.getElementById("scanNow").addEventListener("click",runScan);
+runScan();
+setInterval(()=>{if(document.getElementById("autoScan").checked)runScan()},60000);
 
 function showImage(inputId, previewId) {
  const input = document.getElementById(inputId);
@@ -249,7 +274,7 @@ document.getElementById("analyze").addEventListener("click", async () => {
 
   status.textContent = "Yapay zekâ üç zaman dilimini karşılaştırıyor...";
 
-  const response = await fetch(API,{
+  const response = await fetch(API + "/analyze",{
    method:"POST",
    headers:{"Content-Type":"application/json"},
    body:JSON.stringify({
