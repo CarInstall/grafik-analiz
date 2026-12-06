@@ -47,11 +47,12 @@ function drawAnnotatedChart(file,ann,analysis){
   canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;ctx.drawImage(img,0,0);
   const X=v=>Math.max(0,Math.min(1000,Number(v)))*canvas.width/1000;
   const Y=v=>Math.max(0,Math.min(1000,Number(v)))*canvas.height/1000;
-  const palette={entry:"#35d39a",stop:"#ff5577",tp:"#55a9ff",pattern:"#ffd166",support:"#35d39a",resistance:"#ff9f43",scenario:"#ffd166"};
+  const palette={entry:"#35d39a",entry_zone:"#35d39a",stop:"#ff5577",stop_loss:"#ff5577",stoploss:"#ff5577",tp:"#55a9ff",take_profit:"#55a9ff",pattern:"#ffd166",support:"#35d39a",resistance:"#ff9f43",scenario:"#ffd166"};
+  const normalizeType=value=>{const t=String(value||"pattern").toLowerCase().replace(/[ -]/g,"_");if(t.includes("stop"))return "stop";if(t.includes("take")||t.startsWith("tp"))return "tp";if(t.includes("entry")||t.includes("giris")||t.includes("giriş"))return "entry";if(t.includes("support")||t.includes("destek"))return "support";if(t.includes("resistance")||t.includes("direnc")||t.includes("direnç"))return "resistance";if(t.includes("scenario")||t.includes("senaryo"))return "scenario";return "pattern"};
   const font=Math.max(13,canvas.width/75),thick=Math.max(2,canvas.width/650);
   (Array.isArray(ann?.lines)?ann.lines:[]).forEach(l=>{
    if([l.x1,l.y1,l.x2,l.y2].some(v=>v===null||v===undefined||!Number.isFinite(Number(v))))return;
-   const color=palette[String(l.type||"pattern").toLowerCase()]||palette.pattern;
+   const color=palette[normalizeType(l.type)]||palette.pattern;
    const x1=X(l.x1),y1=Y(l.y1),x2=X(l.x2),y2=Y(l.y2);
    ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=thick*1.5;ctx.setLineDash(l.dashed?[9,7]:[]);
    ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
@@ -61,7 +62,7 @@ function drawAnnotatedChart(file,ann,analysis){
   });
   (Array.isArray(ann?.levels)?ann.levels:[]).forEach(l=>{
    if(l.y===null||l.y===undefined||!Number.isFinite(Number(l.y)))return;
-   const type=String(l.type||"pattern").toLowerCase(),color=palette[type]||palette.pattern,y=Y(l.y);
+   const type=normalizeType(l.type),color=palette[type]||palette.pattern,y=Y(l.y);
    ctx.save();ctx.strokeStyle=color;ctx.lineWidth=thick;ctx.setLineDash(type==="pattern"?[8,6]:[13,7]);ctx.beginPath();ctx.moveTo(canvas.width*.025,y);ctx.lineTo(canvas.width*.975,y);ctx.stroke();ctx.setLineDash([]);
    const label=String(l.label||"SEVİYE")+(l.price?" · "+l.price:"");ctx.font="bold "+font+"px Arial";
    const pad=8,w=Math.min(ctx.measureText(label).width+pad*2,canvas.width*.58),hh=font+12,x=canvas.width-w-5,top=Math.max(2,Math.min(canvas.height-hh,y-hh/2));
@@ -73,7 +74,11 @@ function drawAnnotatedChart(file,ann,analysis){
    ctx.save();ctx.fillStyle=palette.pattern;ctx.strokeStyle="#111827";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();if(label){ctx.font="bold "+font+"px Arial";ctx.lineWidth=3;ctx.strokeStyle="#111827";ctx.strokeText(label,x+r+5,y-r-3);ctx.fillStyle="#ffe6a3";ctx.fillText(label,x+r+5,y-r-3)}ctx.restore();
   });
   title.textContent="Formasyon: "+(ann?.pattern_name||analysis?.patterns||"Belirgin formasyon tespit edilmedi");
-  note.textContent=ann?.note||"Grafik, tespit edilen formasyon ve işlem seviyeleriyle işaretlendi.";
+  const drawableLevels=(Array.isArray(ann?.levels)?ann.levels:[]).filter(l=>l.y!==null&&l.y!==undefined).length;
+  const drawableLines=(Array.isArray(ann?.lines)?ann.lines:[]).length;
+  const drawablePoints=(Array.isArray(ann?.points)?ann.points:[]).length;
+  note.textContent=(ann?.note||"Grafik, tespit edilen formasyon ve işlem seviyeleriyle işaretlendi.")+" Çizilen: "+drawableLevels+" fiyat seviyesi, "+drawableLines+" yapı/senaryo çizgisi, "+drawablePoints+" olay noktası.";
+  if(drawableLevels===0&&drawableLines===0&&drawablePoints===0)note.textContent+=" Model bu görselde güvenilir koordinat üretemedi; fiyat seviyesi uydurulmadı. Daha net ve yakınlaştırılmış 15M grafik yükle.";
   URL.revokeObjectURL(url);
  };
  img.onerror=()=>{note.textContent="Grafik görseli çizim için açılamadı.";URL.revokeObjectURL(url)};
