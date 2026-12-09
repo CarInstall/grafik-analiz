@@ -1,16 +1,108 @@
-const BASE = "https://fapi.binance.com";
-const avg = a => a.length ? a.reduce((x,y)=>x+y,0)/a.length : 0;
-async function api(path) {
- const r=await fetch(BASE+path,{headers:{Accept:"application/json"}});
- const raw=await r.text();
- if(!r.ok) throw new Error("Binance HTTP "+r.status+" "+path.split("?")[0]+": "+raw.slice(0,120));
- try{return JSON.parse(raw)}catch{throw new Error("Binance JSON yanıtı geçersiz: "+raw.slice(0,100))}
+const EMA = (values, period) => {
+  if (values.length < period) return null;
+  let value = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
+  const k = 2 / (period + 1);
+  for (let i = period; i < values.length; i++) value = values[i] * k + value * (1 - k);
+  return value;
+};
+const RSI = values => {
+  if (values.length < 15) return 50;
+  let gains = 0, losses = 0;
+  for (let i = values.length - 14; i < values.length; i++) {
+    const change = values[i] - values[i - 1];
+    if (change > 0) gains += change;
+    else losses -= change;
+  }
+  return losses ? 100 - 100 / (1 + gains / losses) : 100;
+};
+async function okx(path) {
+  const response = await fetch("https://www.okx.com" + path, {
+    headers: { "Accept": "application/json", "User-Agent": "GrafikAnalizBot/1.0" }
+  });
+  if (!response.ok) throw new Error("OKX API HTTP " + response.status + " (" + path.split("?")[0] + ")");
+  const data = await response.json();
+  if (data.code !== "0") throw new Error("OKX API " + data.code + ": " + data.msg);
+  return data.data;
 }
-function ema(a,n){if(a.length<n)return null;let v=avg(a.slice(0,n)),k=2/(n+1);for(let i=n;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
-function rsi(a,n=14){let g=0,l=0;for(let i=a.length-n;i<a.length;i++){let d=a[i]-a[i-1];g+=Math.max(d,0);l+=Math.max(-d,0)}return l?100-100/(1+g/l):100}
-function atr(r){let t=[];for(let i=1;i<r.length;i++){let h=+r[i][2],l=+r[i][3],p=+r[i-1][4];t.push(Math.max(h-l,Math.abs(h-p),Math.abs(l-p)))}return ema(t,14)||avg(t.slice(-14))}
-function structure(r){let hs=[],ls=[];for(let i=2;i<r.length-2;i++){let h=+r[i][2],l=+r[i][3],w=r.slice(i-2,i+3);if(w.every(x=>h>=+x[2]))hs.push(h);if(w.every(x=>l<=+x[3]))ls.push(l)}let h=hs.slice(-2),l=ls.slice(-2),trend=h.length>1&&l.length>1?(h[1]>h[0]&&l[1]>l[0]?"HH / HL":h[1]<h[0]&&l[1]<l[0]?"LH / LL":"RANGE"):"RANGE",p=+r.at(-1)[4],event="Yapı teyidi yok";if(h.length&&p>h.at(-1))event="Bullish BOS";if(l.length&&p<l.at(-1))event="Bearish BOS";return{trend,event,support:l.at(-1)||null,resistance:h.at(-1)||null}}
-function ut(r){let c=r.map(x=>+x[4]),n=atr(r)*1.5,s=c[0];for(let i=1;i<c.length;i++){let p=c[i-1],v=c[i];if(v>s&&p>s)s=Math.max(s,v-n);else if(v<s&&p<s)s=Math.min(s,v+n);else s=v>s?v-n:v+n}return{state:c.at(-1)>s?"BULL":"BEAR",stop:s}}
-async function candles(symbol,interval){let r=await api("/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval="+interval+"&limit=120");r=r.filter(x=>+x[6]<Date.now());if(r.length<60)throw Error("Yetersiz kapanmış mum: "+interval);return r}
-async function analyze(t){let symbol=t.symbol,[h4,h1,m]=await Promise.all([candles(symbol,"4h"),candles(symbol,"1h"),candles(symbol,"15m")]),c4=h4.map(x=>+x[4]),c1=h1.map(x=>+x[4]),c=m.map(x=>+x[4]),v=m.map(x=>+x[7]),price=+t.lastPrice,e4=ema(c4,20),e1=ema(c1,20),e20=ema(c,20),e50=ema(c,50),rv=rsi(c),a=atr(m),av=avg(v.slice(-21,-1)),vr=av?v.at(-1)/av:0,tr4=c4.at(-1)>e4,tr1=c1.at(-1)>e1,mac=ema(c,12)-ema(c,26),st=structure(h1),st15=structure(m),u=ut(m),qqe=ema(c.slice(-30),5)>ema(c.slice(-30),14)?"BULL":"BEAR",bull=(tr4?2:0)+(tr1?2:0)+(e20>e50?1:0)+(mac>0?1:0)+(u.state==="BULL"?1:0)+(qqe==="BULL"?1:0)+(st.trend==="HH / HL"?1:0)+(rv>50&&rv<70?1:0)+(vr>1.2?1:0),bear=(!tr4?2:0)+(!tr1?2:0)+(e20<e50?1:0)+(mac<0?1:0)+(u.state==="BEAR"?1:0)+(qqe==="BEAR"?1:0)+(st.trend==="LH / LL"?1:0)+(rv<50&&rv>30?1:0)+(vr>1.2?1:0),score=(bull-bear)*10,direction=score>=40?"LONG":score<=-40?"SHORT":"TAKİP",sl=direction==="LONG"?price-a*1.5:direction==="SHORT"?price+a*1.5:null,risk=sl===null?null:Math.abs(price-sl),hi=Math.max(...m.slice(-60).map(x=>+x[2])),lo=Math.min(...m.slice(-60).map(x=>+x[3]));return{symbol,direction,score,price,change24h:+t.priceChangePercent,rsi:+rv.toFixed(1),volumeRatio:+vr.toFixed(2),quoteVolume:+t.quoteVolume,trend4h:tr4?"BULL":"BEAR",trend1h:tr1?"BULL":"BEAR",macd:mac>0?"BULL":"BEAR",utBot:u.state,utStop:u.stop,qqe,structure:st.trend,marketEvent:st.event,support:st15.support||lo,resistance:st15.resistance||hi,stopLoss:sl,tp1:risk===null?null:price+(direction==="LONG"?risk:-risk),tp2:risk===null?null:price+(direction==="LONG"?2*risk:-2*risk),tp3:risk===null?null:price+(direction==="LONG"?3*risk:-3*risk)}}
-export default async function handler(req,res){res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET, OPTIONS");res.setHeader("Cache-Control","no-store");if(req.method==="OPTIONS")return res.status(204).end();if(req.method!=="GET")return res.status(405).json({ok:false,error:"Method not allowed"});try{let[info,tickers]=await Promise.all([api("/fapi/v1/exchangeInfo"),api("/fapi/v1/ticker/24hr")]);let allowed=new Set(info.symbols.filter(s=>s.status==="TRADING"&&s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT").map(s=>s.symbol)),top=tickers.filter(t=>allowed.has(t.symbol)).sort((a,b)=>+b.quoteVolume-+a.quoteVolume).slice(0,15),out=[];for(let i=0;i<top.length;i+=5){out.push(...await Promise.all(top.slice(i,i+5).map(async t=>{try{return await analyze(t)}catch(e){return{symbol:t.symbol,error:e.message}}})))}let results=out.filter(x=>!x.error).sort((a,b)=>Math.abs(b.score)-Math.abs(a.score));return res.status(200).json({ok:results.length>0,source:"Binance USD-M Futures",exchange:"BINANCE",results,failed:out.length-results.length,errors:out.filter(x=>x.error).slice(0,5),updatedAt:new Date().toISOString()})}catch(e){return res.status(502).json({ok:false,exchange:"BINANCE",error:e.message||"Binance bağlantı hatası"})}}
+async function candles(instId, bar) {
+  const rows = await okx("/api/v5/market/candles?instId=" +
+    encodeURIComponent(instId) + "&bar=" + bar + "&limit=100");
+  const ordered = rows.slice().reverse();
+  return {
+    rows: ordered,
+    close: ordered.map(row => Number(row[4])),
+    volume: ordered.map(row => Number(row[7] || row[6] || row[5]))
+  };
+}
+async function analyze(instId, ticker) {
+  const [h4, h1, m15] = await Promise.all([
+    candles(instId, "4H"), candles(instId, "1H"), candles(instId, "15m")
+  ]);
+  const close = m15.close, volume = m15.volume, price = Number(ticker.last);
+  const ema20 = EMA(close, 20), ema50 = EMA(close, 50);
+  const averageVolume = volume.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
+  const volumeRatio = averageVolume ? volume[volume.length - 1] / averageVolume : 0;
+  const previous = m15.rows.slice(-21, -1);
+  const resistance = Math.max(...previous.map(row => Number(row[2])));
+  const support = Math.min(...previous.map(row => Number(row[3])));
+  const trend4h = h4.close.at(-1) > EMA(h4.close, 20);
+  const trend1h = h1.close.at(-1) > EMA(h1.close, 20);
+  const momentum = ema20 > ema50;
+  const strength = RSI(close);
+  const score = (trend4h ? 25 : -25) + (trend1h ? 20 : -20) +
+    (momentum ? 20 : -20) + (price > resistance ? 20 : price < support ? -20 : 0) +
+    (volumeRatio > 1.5 ? 10 : 0) + (strength > 72 ? -10 : strength < 28 ? 10 : 0);
+  const open24h = Number(ticker.open24h);
+  return {
+    symbol: instId.replace("-USDT-SWAP", "USDT"),
+    direction: score >= 45 ? "LONG" : score <= -45 ? "SHORT" : "TAKİP",
+    score, price, change24h: open24h ? (price - open24h) / open24h * 100 : 0,
+    rsi: Number(strength.toFixed(1)), volumeRatio: Number(volumeRatio.toFixed(2)),
+    support, resistance, quoteVolume: Number(ticker.volCcy24h || 0)
+  };
+}
+export default async function handler(req, res) {
+  if (req.method === "OPTIONS") {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    return res.status(204).end();
+  }
+  if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
+  try {
+    const [instruments, tickers] = await Promise.all([
+      okx("/api/v5/public/instruments?instType=SWAP"),
+      okx("/api/v5/market/tickers?instType=SWAP")
+    ]);
+    const live = new Set(instruments
+      .filter(item => item.state === "live" && item.ctType === "linear" &&
+        item.settleCcy === "USDT" && item.instId.endsWith("-USDT-SWAP"))
+      .map(item => item.instId));
+    const top = tickers.filter(item => live.has(item.instId))
+      .sort((a, b) => Number(b.volCcy24h) - Number(a.volCcy24h))
+      .slice(0, 15);
+    const results = [];
+    for (let i = 0; i < top.length; i += 5) {
+      const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
+        try { return await analyze(ticker.instId, ticker); }
+        catch (error) { return { symbol: ticker.instId, error: error.message }; }
+      }));
+      results.push(...batch);
+    }
+    const valid = results.filter(item => !item.error)
+      .sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+    return res.status(200).json({
+      ok: valid.length > 0,
+      source: "OKX USDT Linear Perpetual via Vercel",
+      exchange: "OKX",
+      results: valid,
+      failed: results.length - valid.length,
+      updatedAt: new Date().toISOString(),
+      error: valid.length ? undefined : "OKX piyasa verisi alınamadı."
+    });
+  } catch (error) {
+    return res.status(502).json({
+      ok: false, source: "OKX V5 public market API",
+      error: error.message || "OKX bağlantı hatası"
+    });
+  }
+}
