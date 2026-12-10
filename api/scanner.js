@@ -88,7 +88,8 @@ async function analyze(id,t){
   const dir=long>=short?"LONG":"SHORT",raw=Math.max(long,short),other=Math.min(long,short);
   const score=Math.max(0,Math.min(100,Math.round(raw-other*0.35)));
   const aligned=dir==="LONG"?trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ":trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ";
-  const event=dir==="LONG"?(longBreak?"KIRILIM ↑":longRetest?"RETEST ↑":"KIRILIM BEKLENİYOR"):(shortBreak?"KIRILIM ↓":shortRetest?"RETEST ↓":"KIRILIM BEKLENİYOR");
+  const retestPrice=dir==="LONG"?st.high:st.low;
+  const event=dir==="LONG"?(longBreak?"KIRILIM ↑":longRetest?"RETEST ↑":"KIRILIM BEKLENİYOR · RETEST: "+fmt(retestPrice)):(shortBreak?"KIRILIM ↓":shortRetest?"RETEST ↓":"KIRILIM BEKLENİYOR · RETEST: "+fmt(retestPrice));
   // Only publish a directional setup when the higher timeframes agree and there is a real trigger.
   const trigger=dir==="LONG"?(longBreak||longRetest):(shortBreak||shortRetest);
   const signal=score>=68&&aligned&&trigger&&adxVal>=16?"GÜÇLÜ "+dir:score>=55&&aligned?"TAKİP "+dir:"TAKİP";
@@ -106,7 +107,7 @@ async function analyze(id,t){
     trend4h:trend4,trend1h:trend1,macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
     macdHistogram:fmt(macd?.histogram),adx:fmt(adxVal),qqe:qqeProxy(c),
     structure:dir==="LONG"?(st.breakoutUp?"BOS ↑":st.retestUp?"RETEST ↑":"YATAY"):(st.breakoutDown?"BOS ↓":st.retestDown?"RETEST ↓":"YATAY"),
-    marketEvent:event,support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
+    marketEvent:event,retestPrice:fmt(retestPrice),support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
     quoteVolume:fmt(+t.volCcy24h||0),reasons:reasonList.slice(0,6),
     setupValid:signal.startsWith("GÜÇLÜ")
   };
@@ -119,6 +120,10 @@ export default async function handler(req,res){
     const [instruments,tickers]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP")]);
     const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
     const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,50);
+    const requested=(String(req.query?.active||"").split(",").map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z0-9]{2,24}USDT$/.test(x)).slice(0,25));
+    const tickerBySymbol=new Map(tickers.map(t=>[t.instId.replace("-USDT-SWAP","USDT"),t]));
+    const included=new Set(top.map(t=>t.instId));
+    for(const symbol of requested){const inst=symbol.replace(/USDT$/,"-USDT-SWAP");const t=tickerBySymbol.get(symbol);if(live.has(inst)&&t&&+t.last>0&&!included.has(inst)){top.push(t);included.add(inst)}}
     const results=[],errors=[];
     // Bounded concurrency: keeps the public OKX API from being flooded.
     for(let i=0;i<top.length;i+=10){
@@ -129,7 +134,7 @@ export default async function handler(req,res){
     const strong=results.filter(x=>x.setupValid);
     return res.status(200).json({
       ok:results.length>0,source:"OKX USDT Linear Perpetual",exchange:"OKX",
-      scanned:top.length,analyzed:results.length,failed:errors.length,
+      scanned:50,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
       strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
       results,updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
       note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
