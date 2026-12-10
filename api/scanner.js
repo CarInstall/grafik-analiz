@@ -1,219 +1,138 @@
-const EMA = (values, period) => {
-  if (values.length < period) return null;
-  let value = values.slice(0, period).reduce((a, b) => a + b, 0) / period;
-  const k = 2 / (period + 1);
-  for (let i = period; i < values.length; i++) value = values[i] * k + value * (1 - k);
-  return value;
+const EMA = (v, p) => {
+  if (v.length < p) return null;
+  let e = v.slice(0,p).reduce((a,b)=>a+b,0)/p, k=2/(p+1);
+  for(let i=p;i<v.length;i++) e=v[i]*k+e*(1-k);
+  return e;
 };
-
-const SMA = (values, period) => values.length < period ? null :
-  values.slice(-period).reduce((a, b) => a + b, 0) / period;
-
-const RSI = (values, period = 14) => {
-  if (values.length <= period) return null;
-  let gains = 0, losses = 0;
-  for (let i = values.length - period; i < values.length; i++) {
-    const change = values[i] - values[i - 1];
-    if (change > 0) gains += change;
-    else losses -= change;
-  }
-  if (losses === 0) return 100;
-  return 100 - 100 / (1 + gains / losses);
+const SMA=(v,p)=>v.length<p?null:v.slice(-p).reduce((a,b)=>a+b,0)/p;
+const RSI=(v,p=14)=>{
+  if(v.length<=p)return null;let g=0,l=0;
+  for(let i=v.length-p;i<v.length;i++){let d=v[i]-v[i-1];if(d>0)g+=d;else l-=d;}
+  if(l===0)return 100;return 100-100/(1+g/l);
 };
-
-const ATR = (rows, period = 14) => {
-  if (rows.length <= period) return null;
-  const tr = [];
-  for (let i = 1; i < rows.length; i++) {
-    const high = Number(rows[i][2]), low = Number(rows[i][3]);
-    const prevClose = Number(rows[i - 1][4]);
-    tr.push(Math.max(high - low, Math.abs(high - prevClose), Math.abs(low - prevClose)));
-  }
-  return SMA(tr, period);
+const ATR=(r,p=14)=>{
+  if(r.length<=p)return null;const t=[];
+  for(let i=1;i<r.length;i++){const h=+r[i][2],lo=+r[i][3],pc=+r[i-1][4];t.push(Math.max(h-lo,Math.abs(h-pc),Math.abs(lo-pc)));}
+  return SMA(t,p);
 };
-
-const MACD = values => {
-  if (values.length < 35) return null;
-  const fast = [], slow = [];
-  for (let i = 0; i < values.length; i++) {
-    fast.push(EMA(values.slice(0, i + 1), 12));
-    slow.push(EMA(values.slice(0, i + 1), 26));
-  }
-  const line = fast.map((v, i) => v == null || slow[i] == null ? null : v - slow[i]).filter(v => v != null);
-  const signal = EMA(line, 9);
-  const current = line.at(-1);
-  return { line: current, signal, histogram: signal == null ? null : current - signal };
+const MACD=v=>{
+  if(v.length<40)return null;
+  const line=[];for(let i=0;i<v.length;i++){const a=EMA(v.slice(0,i+1),12),b=EMA(v.slice(0,i+1),26);if(a!=null&&b!=null)line.push(a-b);}
+  const sig=EMA(line,9),cur=line.at(-1);return sig==null?null:{line:cur,signal:sig,histogram:cur-sig,prev:line.at(-2)};
 };
-
-const fmt = value => value == null || !Number.isFinite(value) ? null :
-  Number(value.toPrecision(8));
-
-async function okx(path) {
-  const response = await fetch("https://www.okx.com" + path, {
-    headers: { Accept: "application/json", "User-Agent": "GrafikAnalizBot/1.0" }
-  });
-  const body = await response.text();
-  if (!response.ok) throw new Error("OKX API HTTP " + response.status + " (" + path.split("?")[0] + ")");
-  let data;
-  try { data = JSON.parse(body); }
-  catch { throw new Error("OKX geçersiz JSON yanıtı döndürdü."); }
-  if (data.code !== "0") throw new Error("OKX API " + data.code + ": " + data.msg);
-  return data.data;
+const fmt=v=>v==null||!Number.isFinite(v)?null:Number(v.toPrecision(9));
+async function okx(path){
+  const r=await fetch("https://www.okx.com"+path,{headers:{Accept:"application/json"}});
+  const body=await r.text();if(!r.ok)throw new Error("OKX HTTP "+r.status+" "+path.split("?")[0]);
+  let j;try{j=JSON.parse(body)}catch{throw new Error("OKX geçersiz JSON");}
+  if(j.code!=="0")throw new Error("OKX "+j.code+": "+j.msg);return j.data;
 }
-
-async function candles(instId, bar) {
-  const rows = await okx("/api/v5/market/candles?instId=" +
-    encodeURIComponent(instId) + "&bar=" + bar + "&limit=100");
-  // OKX newest-first; exclude the still-forming candle (confirm=0).
-  const ordered = rows.slice().reverse().filter(row => row[8] === "1");
-  if (ordered.length < 55) throw new Error(instId + " " + bar + ": yeterli kapanmış mum yok.");
+async function candles(id,bar){
+  const rows=await okx("/api/v5/market/candles?instId="+encodeURIComponent(id)+"&bar="+bar+"&limit=120");
+  const ordered=rows.slice().reverse().filter(x=>x[8]==="1");
+  if(ordered.length<80)throw new Error("Yetersiz kapanmış mum");
+  return {rows:ordered,c:ordered.map(x=>+x[4]),v:ordered.map(x=>+(x[7]||x[6]||x[5]))};
+}
+function adx(rows,p=14){
+  if(rows.length<p*2+2)return null;let tr=0,plus=0,minus=0;
+  for(let i=rows.length-p;i<rows.length;i++){
+    const h=+rows[i][2],l=+rows[i][3],ph=+rows[i-1][2],pl=+rows[i-1][3],pc=+rows[i-1][4];
+    tr+=Math.max(h-l,Math.abs(h-pc),Math.abs(l-pc));
+    const up=h-ph,down=pl-l;if(up>down&&up>0)plus+=up;if(down>up&&down>0)minus+=down;
+  }
+  if(!tr)return 0;const dx=100*Math.abs(plus-minus)/(plus+minus||1);return dx;
+}
+function structure(rows){
+  const prev=rows.slice(-21,-1),last=rows.at(-1),hi=Math.max(...prev.map(x=>+x[2])),lo=Math.min(...prev.map(x=>+x[3]));
+  const c=+last[4],o=+last[1],h=+last[2],l=+last[3],range=h-l||1,body=Math.abs(c-o)/range;
+  const breakoutUp=c>hi,breakoutDown=c<lo;
+  const nearHigh=c>=hi*0.992&&c<=hi*1.008,nearLow=c>=lo*0.992&&c<=lo*1.008;
+  const retestUp=!breakoutUp&&nearHigh&&c>o, retestDown=!breakoutDown&&nearLow&&c<o;
+  return {high:hi,low:lo,breakoutUp,breakoutDown,retestUp,retestDown,body};
+}
+function qqeProxy(c){
+  const a=RSI(c,14),prev=RSI(c.slice(0,-1),14);
+  if(a==null||prev==null)return "VERİ YOK";
+  return a>prev&&a>50?"AL":a<prev&&a<50?"SAT":"NÖTR";
+}
+async function analyze(id,t){
+  const [h4,h1,m15]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m")]);
+  const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
+  const e4=EMA(h4.c,20),e4slow=EMA(h4.c,50),e1=EMA(h1.c,20),e1slow=EMA(h1.c,50);
+  const trend4=h4.c.at(-1)>e4&&e4>e4slow?"YÜKSELİŞ":h4.c.at(-1)<e4&&e4<e4slow?"DÜŞÜŞ":"KARMA";
+  const trend1=h1.c.at(-1)>e1&&e1>e1slow?"YÜKSELİŞ":h1.c.at(-1)<e1&&e1<e1slow?"DÜŞÜŞ":"KARMA";
+  const st=structure(m15.rows),rsi=RSI(c),atr=ATR(m15.rows),macd=MACD(c),adxVal=adx(m15.rows);
+  const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
+  const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
+  const emaBull=e20>e50&&c.at(-1)>e20,emaBear=e20<e50&&c.at(-1)<e20;
+  const macdBull=!!macd&&macd.histogram>0&&macd.histogram>=macd.prev;
+  const macdBear=!!macd&&macd.histogram<0&&macd.histogram<=macd.prev;
+  const longBreak=st.breakoutUp&&volRatio>=1.35&&bullish;
+  const shortBreak=st.breakoutDown&&volRatio>=1.35&&bearish;
+  const longRetest=st.retestUp&&volRatio>=0.9;
+  const shortRetest=st.retestDown&&volRatio>=0.9;
+  let long=0,short=0,whyLong=[],whyShort=[];
+  const add=(cond,pts,side,reason)=>{if(cond){if(side==="L"){long+=pts;whyLong.push(reason)}else{short+=pts;whyShort.push(reason)}}};
+  add(trend4==="YÜKSELİŞ",20,"L","4H yükseliş trendi");add(trend4==="DÜŞÜŞ",20,"S","4H düşüş trendi");
+  add(trend1==="YÜKSELİŞ",15,"L","1H yükseliş trendi");add(trend1==="DÜŞÜŞ",15,"S","1H düşüş trendi");
+  add(emaBull,10,"L","15M EMA20/50 pozitif");add(emaBear,10,"S","15M EMA20/50 negatif");
+  add(macdBull,10,"L","MACD histogram güçleniyor");add(macdBear,10,"S","MACD histogram zayıflıyor");
+  add(longBreak,20,"L","Hacimli yukarı kırılım");add(shortBreak,20,"S","Hacimli aşağı kırılım");
+  add(longRetest,12,"L","Yukarı kırılım bölgesine retest");add(shortRetest,12,"S","Aşağı kırılım bölgesine retest");
+  add(volRatio>=1.5,8,bullish?"L":"S","Hacim ortalamanın üzerinde");
+  add(rsi>=52&&rsi<=70,7,"L","RSI pozitif bölgede");add(rsi<=48&&rsi>=30,7,"S","RSI negatif bölgede");
+  add(adxVal>=20,5,long>=short?"L":"S","ADX trend gücü teyidi");
+  add(qqeProxy(c)==="AL",4,"L","RSI momentum yukarı");add(qqeProxy(c)==="SAT",4,"S","RSI momentum aşağı");
+  // Penalize late/chasing entries and weak liquidity.
+  if(rsi>75)long-=15;if(rsi<25)short-=15;
+  const dir=long>=short?"LONG":"SHORT",raw=Math.max(long,short),other=Math.min(long,short);
+  const score=Math.max(0,Math.min(100,Math.round(raw-other*0.35)));
+  const aligned=dir==="LONG"?trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ":trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ";
+  const event=dir==="LONG"?(longBreak?"KIRILIM ↑":longRetest?"RETEST ↑":"KIRILIM BEKLENİYOR"):(shortBreak?"KIRILIM ↓":shortRetest?"RETEST ↓":"KIRILIM BEKLENİYOR");
+  // Only publish a directional setup when the higher timeframes agree and there is a real trigger.
+  const trigger=dir==="LONG"?(longBreak||longRetest):(shortBreak||shortRetest);
+  const signal=score>=68&&aligned&&trigger&&adxVal>=16?"GÜÇLÜ "+dir:score>=55&&aligned?"TAKİP "+dir:"TAKİP";
+  const entry=price,stopDist=atr?Math.max(atr*1.6,price*0.0025):null;
+  const stop=stopDist==null?null:dir==="LONG"?entry-stopDist:entry+stopDist;
+  const risk=stopDist;
+  const tp1=risk==null?null:dir==="LONG"?entry+risk*1.5:entry-risk*1.5;
+  const tp2=risk==null?null:dir==="LONG"?entry+risk*2:entry-risk*2;
+  const tp3=risk==null?null:dir==="LONG"?entry+risk*3:entry-risk*3;
+  const reasonList=dir==="LONG"?whyLong:whyShort;
   return {
-    rows: ordered,
-    close: ordered.map(row => Number(row[4])),
-    volume: ordered.map(row => Number(row[7] || row[6] || row[5]))
+    symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
+    price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),
+    change24h:fmt(+t.last/+t.open24h*100-100),rsi:fmt(rsi),volumeRatio:fmt(volRatio),
+    trend4h:trend4,trend1h:trend1,macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
+    macdHistogram:fmt(macd?.histogram),adx:fmt(adxVal),qqe:qqeProxy(c),
+    structure:dir==="LONG"?(st.breakoutUp?"BOS ↑":st.retestUp?"RETEST ↑":"YATAY"):(st.breakoutDown?"BOS ↓":st.retestDown?"RETEST ↓":"YATAY"),
+    marketEvent:event,support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
+    quoteVolume:fmt(+t.volCcy24h||0),reasons:reasonList.slice(0,6),
+    setupValid:signal.startsWith("GÜÇLÜ")
   };
 }
-
-function utBot(rows, closes, atr) {
-  if (atr == null || closes.length < 3) return "VERİ YOK";
-  const key = 1;
-  const loss = key * atr;
-  let stop = closes[0] - loss;
-  for (let i = 1; i < closes.length; i++) {
-    const prevStop = stop, price = closes[i];
-    if (price > prevStop && closes[i - 1] > prevStop) stop = Math.max(prevStop, price - loss);
-    else if (price < prevStop && closes[i - 1] < prevStop) stop = Math.min(prevStop, price + loss);
-    else stop = price > prevStop ? price - loss : price + loss;
-  }
-  return closes.at(-1) > stop ? "AL" : "SAT";
-}
-
-function qqeSignal(closes) {
-  // RSI/EMA momentum confirmation; explicitly reported as a QQE-style proxy.
-  if (closes.length < 40) return "VERİ YOK";
-  const series = [];
-  for (let i = 15; i <= closes.length; i++) {
-    const value = RSI(closes.slice(0, i), 14);
-    if (value != null) series.push(value);
-  }
-  const smooth = EMA(series, 5), prior = EMA(series.slice(0, -1), 5);
-  if (smooth == null || prior == null) return "VERİ YOK";
-  return smooth > prior && smooth > 50 ? "AL" :
-    smooth < prior && smooth < 50 ? "SAT" : "NÖTR";
-}
-
-function marketStructure(rows) {
-  const last = rows.at(-1), prior = rows.slice(-21, -1);
-  const priorHigh = Math.max(...prior.map(row => Number(row[2])));
-  const priorLow = Math.min(...prior.map(row => Number(row[3])));
-  const close = Number(last[4]);
-  if (close > priorHigh) return { structure: "YÜKSELEN", marketEvent: "BOS ↑" };
-  if (close < priorLow) return { structure: "DÜŞEN", marketEvent: "BOS ↓" };
-  const mid = (priorHigh + priorLow) / 2;
-  return { structure: close >= mid ? "YATAY / POZİTİF" : "YATAY / NEGATİF", marketEvent: "KIRILIM YOK" };
-}
-
-async function analyze(instId, ticker) {
-  const [h4, h1, m15] = await Promise.all([
-    candles(instId, "4H"), candles(instId, "1H"), candles(instId, "15m")
-  ]);
-  const close = m15.close, volume = m15.volume;
-  const price = Number(ticker.last);
-  const ema20 = EMA(close, 20), ema50 = EMA(close, 50);
-  const averageVolume = volume.slice(-21, -1).reduce((a, b) => a + b, 0) / 20;
-  const volumeRatio = averageVolume ? volume.at(-1) / averageVolume : 0;
-  const previous = m15.rows.slice(-21, -1);
-  const resistance = Math.max(...previous.map(row => Number(row[2])));
-  const support = Math.min(...previous.map(row => Number(row[3])));
-  const e4 = EMA(h4.close, 20), e1 = EMA(h1.close, 20);
-  const trend4h = h4.close.at(-1) > e4 ? "YÜKSELİŞ" : "DÜŞÜŞ";
-  const trend1h = h1.close.at(-1) > e1 ? "YÜKSELİŞ" : "DÜŞÜŞ";
-  const momentum = ema20 > ema50;
-  const strength = RSI(close);
-  const atr = ATR(m15.rows, 14);
-  const macd = MACD(close);
-  const ut = utBot(m15.rows, close, atr);
-  const qqe = qqeSignal(close);
-  const structure = marketStructure(m15.rows);
-
-  let score = (trend4h === "YÜKSELİŞ" ? 25 : -25) +
-    (trend1h === "YÜKSELİŞ" ? 20 : -20) +
-    (momentum ? 20 : -20) +
-    (price > resistance ? 20 : price < support ? -20 : 0) +
-    (volumeRatio > 1.5 ? (momentum ? 10 : -10) : 0) +
-    (strength > 72 ? -10 : strength < 28 ? 10 : 0) +
-    (macd && macd.histogram > 0 ? 5 : macd && macd.histogram < 0 ? -5 : 0) +
-    (ut === "AL" ? 5 : ut === "SAT" ? -5 : 0) +
-    (qqe === "AL" ? 5 : qqe === "SAT" ? -5 : 0);
-
-  const direction = score >= 45 ? "LONG" : score <= -45 ? "SHORT" : "TAKİP";
-  const risk = atr == null ? null : Math.max(atr * 1.5, price * 0.002);
-  const stopLoss = risk == null || direction === "TAKİP" ? null :
-    direction === "LONG" ? price - risk : price + risk;
-  const tp1 = risk == null || direction === "TAKİP" ? null :
-    direction === "LONG" ? price + risk * 1.5 : price - risk * 1.5;
-  const tp2 = risk == null || direction === "TAKİP" ? null :
-    direction === "LONG" ? price + risk * 2 : price - risk * 2;
-  const tp3 = risk == null || direction === "TAKİP" ? null :
-    direction === "LONG" ? price + risk * 3 : price - risk * 3;
-  const open24h = Number(ticker.open24h);
-
-  return {
-    symbol: instId.replace("-USDT-SWAP", "USDT"),
-    direction, score, price: fmt(price),
-    change24h: open24h ? (price - open24h) / open24h * 100 : 0,
-    rsi: Number(strength.toFixed(1)), volumeRatio: Number(volumeRatio.toFixed(2)),
-    trend4h, trend1h, macd: macd ? (macd.histogram > 0 ? "POZİTİF" : macd.histogram < 0 ? "NEGATİF" : "NÖTR") : "VERİ YOK",
-    macdLine: fmt(macd?.line), macdSignal: fmt(macd?.signal), macdHistogram: fmt(macd?.histogram),
-    utBot: ut, qqe, structure: structure.structure, marketEvent: structure.marketEvent,
-    support: fmt(support), resistance: fmt(resistance),
-    stopLoss: fmt(stopLoss), tp1: fmt(tp1), tp2: fmt(tp2), tp3: fmt(tp3),
-    atr: fmt(atr), quoteVolume: Number(ticker.volCcy24h || 0)
-  };
-}
-
-export default async function handler(req, res) {
-  res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
-  res.setHeader("Cache-Control", "no-store");
-  if (req.method === "OPTIONS") return res.status(204).end();
-  if (req.method !== "GET") return res.status(405).json({ ok: false, error: "Method not allowed" });
-
-  try {
-    const [instruments, tickers] = await Promise.all([
-      okx("/api/v5/public/instruments?instType=SWAP"),
-      okx("/api/v5/market/tickers?instType=SWAP")
-    ]);
-    const live = new Set(instruments
-      .filter(item => item.state === "live" && item.ctType === "linear" &&
-        item.settleCcy === "USDT" && item.instId.endsWith("-USDT-SWAP"))
-      .map(item => item.instId));
-    const top = tickers.filter(item => live.has(item.instId))
-      .sort((a, b) => Number(b.volCcy24h) - Number(a.volCcy24h))
-      .slice(0, 15);
-
-    const results = [];
-    for (let i = 0; i < top.length; i += 5) {
-      const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
-        try { return await analyze(ticker.instId, ticker); }
-        catch (error) { return { symbol: ticker.instId, error: error.message }; }
-      }));
-      results.push(...batch);
+export default async function handler(req,res){
+  res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Cache-Control","no-store");
+  if(req.method==="OPTIONS")return res.status(204).end();
+  if(req.method!=="GET")return res.status(405).json({ok:false,error:"Method not allowed"});
+  try{
+    const [instruments,tickers]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP")]);
+    const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
+    const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,60);
+    const results=[],errors=[];
+    // Bounded concurrency: keeps the public OKX API from being flooded.
+    for(let i=0;i<top.length;i+=8){
+      const batch=await Promise.all(top.slice(i,i+8).map(async t=>{try{return await analyze(t.instId,t)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
+      results.push(...batch.filter(Boolean));
     }
-    const valid = results.filter(item => !item.error)
-      .sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+    results.sort((a,b)=>b.score-a.score);
+    const strong=results.filter(x=>x.setupValid);
     return res.status(200).json({
-      ok: valid.length > 0, source: "OKX USDT Linear Perpetual via Vercel",
-      exchange: "OKX", results: valid, failed: results.length - valid.length,
-      errors: results.filter(item => item.error).map(item => ({ symbol: item.symbol, error: item.error })),
-      updatedAt: new Date().toISOString(),
-      error: valid.length ? undefined : "OKX piyasa verisi alınamadı."
+      ok:results.length>0,source:"OKX USDT Linear Perpetual",exchange:"OKX",
+      scanned:top.length,analyzed:results.length,failed:errors.length,
+      strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
+      results,updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
+      note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
     });
-  } catch (error) {
-    return res.status(502).json({
-      ok: false, source: "OKX V5 public market API",
-      error: error.message || "OKX bağlantı hatası"
-    });
-  }
+  }catch(e){return res.status(502).json({ok:false,source:"OKX public market API",error:e.message||"OKX bağlantı hatası"});}
 }
