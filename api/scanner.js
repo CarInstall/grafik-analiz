@@ -90,16 +90,41 @@ async function analyze(id,t){
   const aligned=dir==="LONG"?trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ":trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ";
   const retestPrice=dir==="LONG"?st.high:st.low;
   const event=dir==="LONG"?(longBreak?"KIRILIM ↑":longRetest?"RETEST ↑":"KIRILIM BEKLENİYOR · RETEST: "+fmt(retestPrice)):(shortBreak?"KIRILIM ↓":shortRetest?"RETEST ↓":"KIRILIM BEKLENİYOR · RETEST: "+fmt(retestPrice));
-  // Only publish a directional setup when the higher timeframes agree and there is a real trigger.
-  const trigger=dir==="LONG"?(longBreak||longRetest):(shortBreak||shortRetest);
-  const signal=score>=68&&aligned&&trigger&&adxVal>=16?"GÜÇLÜ "+dir:score>=55&&aligned?"TAKİP "+dir:"TAKİP";
-  const entry=price,stopDist=atr?Math.max(atr*1.6,price*0.0025):null;
-  const stop=stopDist==null?null:dir==="LONG"?entry-stopDist:entry+stopDist;
-  const risk=stopDist;
-  const tp1=risk==null?null:dir==="LONG"?entry+risk*1.5:entry-risk*1.5;
-  const tp2=risk==null?null:dir==="LONG"?entry+risk*2:entry-risk*2;
-  const tp3=risk==null?null:dir==="LONG"?entry+risk*3:entry-risk*3;
-  const reasonList=dir==="LONG"?whyLong:whyShort;
+  // Stop: LONG için son teyitli dip altı, SHORT için son teyitli tepe üstü.
+  // Hedefler: gerçek geçmiş pivot destek/dirençlerinden seçilir; her hedef en az belirtilen R/R oranını sağlamalı.
+  const entry=price;
+  const swingRows=m15.rows.slice(-31,-1);
+  const swingLow=Math.min(...swingRows.map(x=>+x[3]));
+  const swingHigh=Math.max(...swingRows.map(x=>+x[2]));
+  const buffer=atr?atr*0.15:price*0.001;
+  let stop=dir==="LONG"?swingLow-buffer:swingHigh+buffer;
+  // Anormal derecede uzak/yakın swing seviyelerinde ATR tabanlı güvenli geri dönüş.
+  let risk=Math.abs(entry-stop);
+  if(!Number.isFinite(risk)||risk<=price*0.0005||risk>price*0.08){
+    risk=atr?Math.max(atr*1.2,price*0.001):price*0.003;
+    stop=dir==="LONG"?entry-risk:entry+risk;
+  }
+  const rrTarget=(multiple)=>dir==="LONG"?entry+risk*multiple:entry-risk*multiple;
+  // Son 120 mumdaki yerel pivotları bul: LONG hedefleri direnç, SHORT hedefleri destek.
+  const pivotTargets=[];
+  for(let i=2;i<m15.rows.length-2;i++){
+    const row=m15.rows[i],hi=+row[2],lo=+row[3];
+    if(dir==="LONG"&&hi>entry&&hi>=+m15.rows[i-1][2]&&hi>=+m15.rows[i-2][2]&&hi>=+m15.rows[i+1][2]&&hi>=+m15.rows[i+2][2])pivotTargets.push(hi);
+    if(dir==="SHORT"&&lo<entry&&lo<=+m15.rows[i-1][3]&&lo<=+m15.rows[i-2][3]&&lo<=+m15.rows[i+1][3]&&lo<=+m15.rows[i+2][3])pivotTargets.push(lo);
+  }
+  const orderedPivots=[...new Set(pivotTargets.map(x=>Number(x.toPrecision(10))))].sort((a,b)=>dir==="LONG"?a-b:b-a);
+  const pickTarget=(minRR,previous)=>{
+    const candidate=orderedPivots.find(x=>{
+      const rr=Math.abs(x-entry)/risk;
+      return rr>=minRR&&(!previous||(dir==="LONG"?x>previous:x<previous));
+    });
+    return candidate??rrTarget(minRR);
+  };
+  const tp1=pickTarget(1.5,null);
+  const tp2=pickTarget(2,tp1);
+  const tp3=pickTarget(2.5,tp2);
+  const riskReward=Number((Math.abs(tp1-entry)/risk).toFixed(2));
+  const reasonList=dir==="LONG"?whyLong:whyShort;  const reasonList=dir==="LONG"?whyLong:whyShort;
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),
