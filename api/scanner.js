@@ -118,11 +118,11 @@ export default async function handler(req,res){
   try{
     const [instruments,tickers]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP")]);
     const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
-    const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,60);
+    const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,50);
     const results=[],errors=[];
     // Bounded concurrency: keeps the public OKX API from being flooded.
-    for(let i=0;i<top.length;i+=8){
-      const batch=await Promise.all(top.slice(i,i+8).map(async t=>{try{return await analyze(t.instId,t)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
+    for(let i=0;i<top.length;i+=10){
+      const batch=await Promise.all(top.slice(i,i+10).map(async t=>{try{return await analyze(t.instId,t)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
       results.push(...batch.filter(Boolean));
     }
     results.sort((a,b)=>b.score-a.score);
