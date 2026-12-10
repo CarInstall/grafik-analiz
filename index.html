@@ -155,7 +155,7 @@ document.getElementById("analyze").addEventListener("click",async()=>{
  if(!charts.length){status.textContent="En az bir grafik yükle.";return}
  button.disabled=true;button.textContent="GRAFİKLER İNCELENİYOR…";status.textContent=charts.length+" grafik hazırlanıyor…";document.getElementById("results").classList.add("hidden");
  try{
-  const chartData=[];for(const chart of charts)chartData.push({timeframe:"AUTO_DETECT_FROM_IMAGE",image:await imageToDataURL(chart.file)});
+  const chartData=[];for(let i=0;i<charts.length;i++){const chart=charts[i];chartData.push({timeframe:"Grafik "+(i+1),image:await imageToDataURL(chart.file)})}
   status.textContent=charts.length+" grafik yapay zekâ tarafından karşılaştırılıyor…";
   const response=await fetch(API+"/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pair,exchange:document.getElementById("exchange").value,price:document.getElementById("price").value.trim(),charts:chartData})});
   let data;try{data=await response.json()}catch{throw new Error("Worker geçersiz yanıt döndürdü. "+response.status)}
@@ -164,7 +164,7 @@ document.getElementById("analyze").addEventListener("click",async()=>{
   fields.forEach(([id,key])=>put(id,a[key]));put("support",[a.support_1,a.support_2].filter(Boolean).join(" / "));put("resistance",[a.resistance_1,a.resistance_2].filter(Boolean).join(" / "));
   const direction=String(a.direction||"BEKLE").toUpperCase(),directionEl=document.getElementById("direction");directionEl.textContent=direction;directionEl.className="direction "+(direction==="LONG"?"long":direction==="SHORT"?"short":"wait");
   put("confidence","Güven değerlendirmesi: "+(a.confidence??"Belirtilmedi"));const warnings=document.getElementById("warnings");warnings.replaceChildren();(Array.isArray(a.warnings)?a.warnings:[]).forEach(w=>{const li=document.createElement("li");li.textContent=String(w);warnings.appendChild(li)});
-  document.getElementById("results").classList.remove("hidden");status.textContent="Analiz tamamlandı: "+charts.length+" grafik; zaman dilimleri görsellerden otomatik algılandı.";document.getElementById("results").scrollIntoView({behavior:"smooth"});
+  document.getElementById("results").classList.remove("hidden");const detected=Array.isArray(a.timeframe_detections)?a.timeframe_detections.map(x=>(x.visible_label||x.timeframe||"Belirsiz")+" → "+(x.timeframe||"BELİRLENEMEDİ")).join(" | "):"";status.textContent="Analiz tamamlandı: "+charts.length+" grafik."+ (detected?" Algılanan zaman dilimleri: "+detected:"");document.getElementById("results").scrollIntoView({behavior:"smooth"});
  }catch(error){status.textContent="Hata: "+error.message}
  finally{button.disabled=false;button.textContent="YÜKLENEN GRAFİKLERİ ANALİZ ET"}
 });
