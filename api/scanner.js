@@ -127,7 +127,7 @@ async function analyze(id,t){
   const reasonList=dir==="LONG"?whyLong:whyShort;  const reasonList=dir==="LONG"?whyLong:whyShort;
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
-    price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),
+    price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
     change24h:fmt(+t.last/+t.open24h*100-100),rsi:fmt(rsi),volumeRatio:fmt(volRatio),
     trend4h:trend4,trend1h:trend1,macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
     macdHistogram:fmt(macd?.histogram),adx:fmt(adxVal),qqe:qqeProxy(c),
