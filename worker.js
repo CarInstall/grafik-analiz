@@ -135,16 +135,16 @@ function normalizeAnalysis(a) {
 async function analyzeImages(body, env) {
   if (!env.GEMINI_API_KEY) throw new Error("Cloudflare GEMINI_API_KEY secret bulunamadı.");
   const images = body.images || {};
-  const inputs = [
-    { label: "4H", data: images.h4 },
-    { label: "1H", data: images.h1 },
-    { label: "15M", data: images.m15 }
-  ];
-  const prompt = `Sen deneyimli bir kripto vadeli işlem teknik analiz uzmanısın. Üç grafiği birlikte değerlendir: 4H ana trend, 1H piyasa yapısı, 15M işlem girişi. Borsa: ${body.exchange || "Binance Futures"}. Parite: ${body.pair || "grafikten belirle"}. Kullanıcının yazdığı fiyat: ${body.price || "belirtilmedi"}.
+  const inputs = Array.isArray(body.charts) && body.charts.length
+    ? body.charts.slice(0, 12).map((chart, index) => ({ label: String(chart.timeframe || ("Grafik " + (index + 1))), data: chart.image }))
+    : [{ label: "4H", data: images.h4 }, { label: "1H", data: images.h1 }, { label: "15M", data: images.m15 }].filter(item => item.data);
+  if (!inputs.length) throw new Error("En az bir grafik görseli gerekli.");
+  const timeframeList = inputs.map(item => item.label).join(", ");
+  const prompt = "Sen deneyimli bir kripto vadeli işlem teknik analiz uzmanısın. Kullanıcının yüklediği tüm grafikleri zaman dilimlerine göre birlikte değerlendir. Yüklenen zaman dilimleri: " + timeframeList + ". Daha yüksek zaman dilimlerini ana yön, daha düşük zaman dilimlerini giriş teyidi için kullan; eksik zaman dilimlerini varsayma. Borsa: " + (body.exchange || "OKX") + ". Parite: " + (body.pair || "grafikten belirle") + ". Kullanıcının yazdığı fiyat: " + (body.price || "belirtilmedi") + ".
 
 ANALİZ: CHoCH, BOS, destek/direnç, breakout-pullback, failed breakout, Fibonacci, likidite sweep, Order Block, FVG, Breaker, OTE, RSI/momentum ve formasyonları (OBO/TOBO, ikili-üçlü tepe/dip, üçgen, bayrak/flama, fincan-kulp, Wolfe Wave, Adam-Eve, kanal, takoz) incele. 4H ve 1H yönü 15M girişinden daha önceliklidir. Net teyit yoksa BEKLE yaz. Görselde okunmayan fiyatı ASLA uydurma.
 
-ÇOK ÖNEMLİ: Yanıtında chart_annotations alanı mutlaka dolu olmalı. Bu alan, yüklenen 15M GÖRSELİNİN ÜZERİNE çizim yapmak içindir. Koordinatlar 0-1000 aralığında ve görselin tamamına göre verilir: x=0 sol kenar, x=1000 sağ kenar; y=0 üst kenar, y=1000 alt kenar. Önce grafiğin gerçek mum alanını ve fiyat ölçeğini belirle; çizimleri telefon durum çubuğuna, alt menüye veya reklam kutusuna değil mum grafiği alanına yerleştir. Mum alanının yaklaşık sınırlarını dikkate al. Fiyat seviyesinin grafikteki yatay konumunu görselden ölçerek y koordinatını belirle. Fiyat etiketi okunmuyorsa price="okunmuyor" yaz ve y=null bırak; asla tahmin etme.
+ÇOK ÖNEMLİ: Yanıtında chart_annotations alanı mutlaka dolu olmalı. Bu alan, yüklenen görseller arasından 15M varsa onun, yoksa ilk görselin üzerine çizim yapmak içindir. Koordinatlar 0-1000 aralığında ve görselin tamamına göre verilir: x=0 sol kenar, x=1000 sağ kenar; y=0 üst kenar, y=1000 alt kenar. Önce grafiğin gerçek mum alanını ve fiyat ölçeğini belirle; çizimleri telefon durum çubuğuna, alt menüye veya reklam kutusuna değil mum grafiği alanına yerleştir. Mum alanının yaklaşık sınırlarını dikkate al. Fiyat seviyesinin grafikteki yatay konumunu görselden ölçerek y koordinatını belirle. Fiyat etiketi okunmuyorsa price="okunmuyor" yaz ve y=null bırak; asla tahmin etme.
 
 chart_annotations.levels içine uygun olduğunda ayrı ayrı şunları koy: DESTEK 1, DESTEK 2, DİRENÇ 1, DİRENÇ 2, GİRİŞ, STOP LOSS, TP1, TP2, TP3. LONG için giriş/destek/stop/kar hedefleri; SHORT için giriş/direnç/stop/kar hedefleri doğru yönde olmalı. Her seviyenin type değeri yalnızca entry, stop, tp, support, resistance olabilir. y null değilse çizilir. Her çizginin fiyatını analiz metnindeki seviye ile aynı tut. Giriş bir bölgeyse iki ayrı giriş çizgisi veya "GİRİŞ BÖLGESİ" çizgisi oluştur.
 
