@@ -114,17 +114,21 @@ async function analyze(id,t){
   }
   const orderedPivots=[...new Set(pivotTargets.map(x=>Number(x.toPrecision(10))))].sort((a,b)=>dir==="LONG"?a-b:b-a);
   const pickTarget=(minRR,previous)=>{
+    const floorRR=previous?Math.max(minRR,Math.abs(previous-entry)/risk+0.1):minRR;
     const candidate=orderedPivots.find(x=>{
       const rr=Math.abs(x-entry)/risk;
-      return rr>=minRR&&(!previous||(dir==="LONG"?x>previous:x<previous));
+      return rr>=floorRR&&(!previous||(dir==="LONG"?x>previous:x<previous));
     });
-    return candidate??rrTarget(minRR);
+    return candidate??rrTarget(floorRR);
   };
   const tp1=pickTarget(1.5,null);
   const tp2=pickTarget(2,tp1);
   const tp3=pickTarget(2.5,tp2);
   const riskReward=Number((Math.abs(tp1-entry)/risk).toFixed(2));
-  const reasonList=dir==="LONG"?whyLong:whyShort;  const reasonList=dir==="LONG"?whyLong:whyShort;
+  // TP hedeflerini daima sıralı tut; pivot hedefi önceki hedefin gerisinde kalamaz.
+  const rr1=Math.abs(tp1-entry)/risk, rr2=Math.abs(tp2-entry)/risk, rr3=Math.abs(tp3-entry)/risk;
+  const reasonList=dir==="LONG"?whyLong:whyShort;
+  const signal=score>=70&&aligned?"GÜÇLÜ "+dir:score>=45?dir:"TAKİP";
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
@@ -134,7 +138,8 @@ async function analyze(id,t){
     structure:dir==="LONG"?(st.breakoutUp?"BOS ↑":st.retestUp?"RETEST ↑":"YATAY"):(st.breakoutDown?"BOS ↓":st.retestDown?"RETEST ↓":"YATAY"),
     marketEvent:event,retestPrice:fmt(retestPrice),support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
     quoteVolume:fmt(+t.volCcy24h||0),reasons:reasonList.slice(0,6),
-    setupValid:signal.startsWith("GÜÇLÜ")
+    utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
+    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&riskReward>=1.5
   };
 }
 export default async function handler(req,res){
