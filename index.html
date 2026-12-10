@@ -13,7 +13,7 @@
 <header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
 <section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div class="item" style="margin-top:14px"><strong>GÜÇLÜ SİNYALLER — AKTİF TAKİP</strong><p class="hint">Güçlü LONG/SHORT adayları yeni taramalarda kaybolmaz. İlk giriş/stop/hedef seviyeleri korunur; stop seviyesi veya ters yönde güçlü kırılım gerçekleşince aktif listeden çıkar.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SON FİYAT</th><th>İLK GİRİŞ</th><th>RETEST FİYATI</th><th>İLK STOP</th><th>TP1</th><th>TAKİP</th></tr></thead><tbody id="strongRows"><tr><td colspan="8">Henüz güçlü sinyal yok.</td></tr></tbody></table></div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM</th><th>4H/1H</th><th>MACD</th><th>UT</th><th>QQE</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
-<section class="panel"><h2>03 — Grafikleri tek seferde yükle</h2><p class="hint">Tek butona basıp aynı paritenin 15M, 1H, 4H gibi grafiklerini birlikte seç. Seçtiğin her görselin zaman dilimini aşağıdan belirt.</p><input id="chartFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button id="chooseCharts" type="button" style="background:#263b5e;color:#fff;width:100%">📁 GRAFİKLERİ SEÇ (ÇOKLU)</button><div id="chartUploads" style="display:grid;grid-template-columns:1fr;gap:9px;margin-top:12px"></div><p class="hint">Grafiklerde parite, zaman dilimi, mumlar ve fiyat ölçeği mümkün olduğunca görünür olsun.</p><button class="primary" id="analyze">YÜKLENEN GRAFİKLERİ ANALİZ ET</button><div id="status" class="status">Bir veya daha fazla grafik seç.</div></section>
+<section class="panel"><h2>03 — Grafikleri tek seferde yükle</h2><p class="hint">Tek butonla aynı pariteye ait istediğin kadar grafik seç. Zaman dilimi seçmen gerekmez; yapay zekâ her görseldeki TradingView zaman dilimi ibaresini (15M, 1H, 4H vb.) okuyup otomatik belirler. Okuyamadığı görseli belirsiz olarak işaretler.</p><input id="chartFiles" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button id="chooseCharts" type="button" style="background:#263b5e;color:#fff;width:100%">📁 GRAFİKLERİ SEÇ (ÇOKLU)</button><div id="chartUploads" style="display:grid;grid-template-columns:1fr;gap:9px;margin-top:12px"></div><p class="hint">Grafiklerde parite, zaman dilimi, mumlar ve fiyat ölçeği mümkün olduğunca görünür olsun.</p><button class="primary" id="analyze">YÜKLENEN GRAFİKLERİ ANALİZ ET</button><div id="status" class="status">Bir veya daha fazla grafik seç.</div></section>
 <section class="panel hidden" id="results"><h2>04 — Analiz sonucu</h2><div id="direction" class="direction wait">BEKLE</div><div id="confidence" class="sub"></div><p id="reason" class="hint"></p>
 <div class="item" id="visualChartPanel" style="margin-top:16px">
  <small>15M GRAFİK ÜZERİNDE SENARYO ÇİZİMİ</small>
@@ -82,7 +82,6 @@ async function runScan(){
  finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
 }
 document.getElementById("scanNow").addEventListener("click",runScan);renderStrong();runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
-const TIMEFRAMES=["1M","5M","15M","30M","1H","2H","4H","6H","12H","1D","1W"];
 let selectedCharts=[];
 const chartFilesInput=document.getElementById("chartFiles");
 document.getElementById("chooseCharts").addEventListener("click",()=>chartFilesInput.click());
@@ -90,38 +89,37 @@ chartFilesInput.addEventListener("change",()=>{
  const incoming=[...chartFilesInput.files];
  const allowed=incoming.filter(f=>["image/png","image/jpeg","image/webp"].includes(f.type));
  if(allowed.length!==incoming.length)alert("Yalnızca PNG, JPG veya WEBP görselleri seçebilirsin.");
- allowed.forEach(file=>selectedCharts.push({file,timeframe:"15M",id:Date.now()+Math.random()}));
+ allowed.forEach(file=>selectedCharts.push({file,id:Date.now()+Math.random()}));
  chartFilesInput.value="";renderChartUploads();
 });
 function renderChartUploads(){
  const host=document.getElementById("chartUploads");host.replaceChildren();
  if(!selectedCharts.length){const p=document.createElement("p");p.className="hint";p.textContent="Henüz grafik seçilmedi.";host.appendChild(p);return}
  selectedCharts.forEach((chart,index)=>{
-  const row=document.createElement("div");row.className="upload";row.style.display="grid";row.style.gridTemplateColumns="minmax(0,1fr) 120px auto";row.style.gap="10px";row.style.alignItems="center";
+  const row=document.createElement("div");row.className="upload";row.style.display="grid";row.style.gridTemplateColumns="minmax(0,1fr) auto";row.style.gap="10px";row.style.alignItems="center";
   const name=document.createElement("div");name.style.minWidth="0";name.style.overflowWrap="anywhere";name.textContent=(index+1)+". "+chart.file.name;
-  const select=document.createElement("select");TIMEFRAMES.forEach(tf=>{const o=document.createElement("option");o.value=tf;o.textContent=tf;if(tf===chart.timeframe)o.selected=true;select.appendChild(o)});select.addEventListener("change",()=>chart.timeframe=select.value);
   const remove=document.createElement("button");remove.type="button";remove.textContent="Kaldır";remove.style.padding="10px";remove.addEventListener("click",()=>{selectedCharts=selectedCharts.filter(x=>x.id!==chart.id);renderChartUploads()});
-  row.append(name,select,remove);host.appendChild(row);
+  row.append(name,remove);host.appendChild(row);
  });
 }
 renderChartUploads();
 document.getElementById("analyze").addEventListener("click",async()=>{
  const button=document.getElementById("analyze"),status=document.getElementById("status"),pair=document.getElementById("pair").value.trim().toUpperCase();
- const charts=selectedCharts.map(x=>({timeframe:x.timeframe,file:x.file}));
+ const charts=selectedCharts.map(x=>({file:x.file}));
  if(!pair){status.textContent="Önce parite adını yaz.";return}
  if(!charts.length){status.textContent="En az bir grafik yükle.";return}
  button.disabled=true;button.textContent="GRAFİKLER İNCELENİYOR…";status.textContent=charts.length+" grafik hazırlanıyor…";document.getElementById("results").classList.add("hidden");
  try{
-  const chartData=[];for(const chart of charts)chartData.push({timeframe:chart.timeframe,image:await imageToDataURL(chart.file)});
+  const chartData=[];for(const chart of charts)chartData.push({timeframe:"AUTO_DETECT_FROM_IMAGE",image:await imageToDataURL(chart.file)});
   status.textContent=charts.length+" grafik yapay zekâ tarafından karşılaştırılıyor…";
   const response=await fetch(API+"/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pair,exchange:document.getElementById("exchange").value,price:document.getElementById("price").value.trim(),charts:chartData})});
   let data;try{data=await response.json()}catch{throw new Error("Worker geçersiz yanıt döndürdü. "+response.status)}
   if(!response.ok||!data.ok)throw new Error(data.details||data.error||("Analiz isteği başarısız: HTTP "+response.status));
-  const a=data.analysis||{},mainChart=charts.find(x=>x.timeframe==="15M")||charts[0];drawAnnotatedChart(mainChart.file,a.chart_annotations||{},a);
+  const a=data.analysis||{},mainChart=charts[0];drawAnnotatedChart(mainChart.file,a.chart_annotations||{},a);
   fields.forEach(([id,key])=>put(id,a[key]));put("support",[a.support_1,a.support_2].filter(Boolean).join(" / "));put("resistance",[a.resistance_1,a.resistance_2].filter(Boolean).join(" / "));
   const direction=String(a.direction||"BEKLE").toUpperCase(),directionEl=document.getElementById("direction");directionEl.textContent=direction;directionEl.className="direction "+(direction==="LONG"?"long":direction==="SHORT"?"short":"wait");
   put("confidence","Güven değerlendirmesi: "+(a.confidence??"Belirtilmedi"));const warnings=document.getElementById("warnings");warnings.replaceChildren();(Array.isArray(a.warnings)?a.warnings:[]).forEach(w=>{const li=document.createElement("li");li.textContent=String(w);warnings.appendChild(li)});
-  document.getElementById("results").classList.remove("hidden");status.textContent="Analiz tamamlandı: "+charts.map(x=>x.timeframe).join(", ");document.getElementById("results").scrollIntoView({behavior:"smooth"});
+  document.getElementById("results").classList.remove("hidden");status.textContent="Analiz tamamlandı: "+charts.length+" grafik; zaman dilimleri görsellerden otomatik algılandı.";document.getElementById("results").scrollIntoView({behavior:"smooth"});
  }catch(error){status.textContent="Hata: "+error.message}
  finally{button.disabled=false;button.textContent="YÜKLENEN GRAFİKLERİ ANALİZ ET"}
 });
