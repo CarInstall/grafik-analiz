@@ -136,11 +136,10 @@ async function analyzeImages(body, env) {
   if (!env.GEMINI_API_KEY) throw new Error("Cloudflare GEMINI_API_KEY secret bulunamadı.");
   const images = body.images || {};
   const inputs = Array.isArray(body.charts) && body.charts.length
-    ? body.charts.slice(0, 12).map((chart, index) => ({ label: String(chart.timeframe || ("Grafik " + (index + 1))), data: chart.image }))
-    : [{ label: "4H", data: images.h4 }, { label: "1H", data: images.h1 }, { label: "15M", data: images.m15 }].filter(item => item.data);
+    ? body.charts.slice(0, 12).map((chart, index) => ({ label: "Grafik " + (index + 1), data: chart.image }))
+    : [{ label: "Grafik 1", data: images.h4 }, { label: "Grafik 2", data: images.h1 }, { label: "Grafik 3", data: images.m15 }].filter(item => item.data);
   if (!inputs.length) throw new Error("En az bir grafik görseli gerekli.");
-  const timeframeList = inputs.map(item => item.label).join(", ");
-  const prompt = "Sen deneyimli bir kripto vadeli işlem teknik analiz uzmanısın. Kullanıcının yüklediği tüm grafikleri zaman dilimlerine göre birlikte değerlendir. Yüklenen zaman dilimleri: " + timeframeList + ". Daha yüksek zaman dilimlerini ana yön, daha düşük zaman dilimlerini giriş teyidi için kullan; eksik zaman dilimlerini varsayma. Borsa: " + (body.exchange || "OKX") + ". Parite: " + (body.pair || "grafikten belirle") + ". Kullanıcının yazdığı fiyat: " + (body.price || "belirtilmedi") + ".
+  const prompt = "Sen deneyimli bir kripto vadeli işlem teknik analiz uzmanısın. Kullanıcı bir veya birden fazla grafik yüklemiş olabilir. HER GÖRSELİ TEK TEK incele ve zaman dilimini grafiğin kendi üst çubuğundaki TradingView ibaresinden kendin tespit et. Kullanıcıdan zaman dilimi seçmesini bekleme; yükleme sırasına göre 4H/1H/15M varsayma. ÖNEMLİ TÜRKÇE ARAYÜZ KURALI: TradingView Türkçe arayüzünde '4s' = 4 saat (4H), '1s' = 1 saat (1H), '15dk' = 15 dakika (15M), '5dk' = 5 dakika (5M), '1g' = 1 gün (1D). Küçük 's' harfini saniye sanma; bu arayüzde saat kısaltmasıdır. Her görsel için tespit ettiğin zaman dilimini timeframe_detections listesine yaz. İbare kırpılmış/okunamıyorsa 'BELİRLENEMEDİ' yaz ve zaman dilimi uydurma. Tek grafik yüklenmişse yalnızca o grafiği analiz et; 4H/1H/15M eksik diye hata verme. Birden fazla grafik varsa tespit edilen zaman dilimlerine göre büyük zaman dilimini yön filtresi, küçük zaman dilimini giriş teyidi olarak değerlendir; çelişki varsa belirt. Borsa: " + (body.exchange || "OKX") + ". Parite: " + (body.pair || "grafikten belirle") + ". Kullanıcının yazdığı fiyat: " + (body.price || "belirtilmedi") + ".
 
 ANALİZ: CHoCH, BOS, destek/direnç, breakout-pullback, failed breakout, Fibonacci, likidite sweep, Order Block, FVG, Breaker, OTE, RSI/momentum ve formasyonları (OBO/TOBO, ikili-üçlü tepe/dip, üçgen, bayrak/flama, fincan-kulp, Wolfe Wave, Adam-Eve, kanal, takoz) incele. Yüklenen zaman dilimleri arasında en yüksek olan ana yönü belirle; daha düşük zaman dilimleri giriş teyidi sağlar. Yalnızca mevcut görsellerde görülen verileri kullan. Net teyit yoksa BEKLE yaz. Görselde okunmayan fiyatı ASLA uydurma.
 
@@ -153,13 +152,14 @@ chart_annotations.lines içinde grafikte gerçekten görülen formasyon kenarlar
 Yalnızca JSON döndür, markdown kullanma. Şema:
 {
 "direction":"LONG / SHORT / BEKLE","confidence":"0-100",
+"timeframe_detections":[{"image":"Grafik 1","timeframe":"4H veya 1H veya 15M veya BELİRLENEMEDİ","visible_label":"grafikte okunan özgün ibare","certainty":"YÜKSEK / ORTA / DÜŞÜK"}],
 "entry_zone":"...","stop_loss":"...","tp1":"...","tp2":"...","tp3":"...",
 "trend_4h":"...","structure_1h":"...","entry_method":"...","risk_reward":"...",
 "support_1":"...","support_2":"...","resistance_1":"...","resistance_2":"...",
 "breakout":"...","retest":"...","fibonacci":"...","liquidity":"...",
 "patterns":"...","price_action":"...","invalid_condition":"...","reason":"...","warnings":[],
 "chart_annotations":{
-"timeframe":"15M","pattern_name":"...",
+"timeframe":"tespit edilen ana grafik zaman dilimi veya ÇOKLU","pattern_name":"...",
 "lines":[{"x1":100,"y1":500,"x2":800,"y2":400,"label":"Yükselen trend çizgisi","type":"pattern","dashed":false,"arrow":false}],
 "points":[{"x":650,"y":420,"label":"BOS"}],
 "levels":[
