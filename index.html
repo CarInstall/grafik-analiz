@@ -73,7 +73,7 @@ async function runScan(){
   });
   const known=new Set(activeSetups.map(x=>x.symbol));
   results.filter(x=>x.setupValid&&!known.has(x.symbol)).forEach(x=>{
-   activeSetups.push({symbol:x.symbol,side:x.side,direction:x.direction,score:x.score,entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,lastPrice:x.price,createdAt:Date.now(),lastChecked:Date.now(),status:"YENİ GÜÇLÜ SİNYAL"});
+   activeSetups.push({symbol:x.symbol,side:x.side,direction:x.direction,score:x.score,entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,support:x.support,resistance:x.resistance,lastPrice:x.price,createdAt:Date.now(),lastChecked:Date.now(),status:"YENİ GÜÇLÜ SİNYAL"});
   });
   saveActive();renderStrong();renderScanner(results);
   status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.analyzed||results.length)+" / "+(d.scanned||50)+" ana parite · Güçlü LONG: "+activeSetups.filter(x=>x.side==="LONG").length+" · Güçlü SHORT: "+activeSetups.filter(x=>x.side==="SHORT").length;
