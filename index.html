@@ -12,8 +12,8 @@
 <body><main>
 <header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
-<section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM</th><th>4H/1H</th><th>MACD</th><th>UT</th><th>QQE</th><th>YAPI</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
-<section class="panel"><h2>03 — TradingView grafiklerini yükle</h2><div class="grid"><div class="upload"><label>4 Saatlik Grafik (4H)</label><input type="file" id="h4" accept="image/png,image/jpeg,image/webp"><img id="p4" class="preview"><div class="hint">Ana trend ve büyük seviyeler</div></div><div class="upload"><label>1 Saatlik Grafik (1H)</label><input type="file" id="h1" accept="image/png,image/jpeg,image/webp"><img id="p1" class="preview"><div class="hint">Piyasa yapısı ve kırılımlar</div></div><div class="upload"><label>15 Dakikalık Grafik (15M)</label><input type="file" id="m15" accept="image/png,image/jpeg,image/webp"><img id="p15" class="preview"><div class="hint">Giriş teyidi ve retest</div></div></div><p class="hint">Grafiklerde parite, zaman dilimi, mumlar ve fiyat ölçeği mümkün olduğunca görünür olsun.</p><button class="primary" id="analyze">ÜÇ GRAFİĞİ ANALİZ ET</button><div id="status" class="status">Analiz için üç grafiği yükle.</div></section>
+<section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div class="item" style="margin-top:14px"><strong>GÜÇLÜ SİNYALLER — AKTİF TAKİP</strong><p class="hint">Güçlü LONG/SHORT adayları yeni taramalarda kaybolmaz. İlk giriş/stop/hedef seviyeleri korunur; stop seviyesi veya ters yönde güçlü kırılım gerçekleşince aktif listeden çıkar.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SON FİYAT</th><th>İLK GİRİŞ</th><th>RETEST FİYATI</th><th>İLK STOP</th><th>TP1</th><th>TAKİP</th></tr></thead><tbody id="strongRows"><tr><td colspan="8">Henüz güçlü sinyal yok.</td></tr></tbody></table></div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM</th><th>4H/1H</th><th>MACD</th><th>UT</th><th>QQE</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
+<section class="panel"><h2>03 — Grafik yükle ve zaman dilimini seç</h2><p class="hint">Tek bir bölümden istediğin kadar grafik ekleyebilirsin. Her görsel için zaman dilimini ayrı seç: 1M, 5M, 15M, 30M, 1H, 2H, 4H, 6H, 12H, 1D, 1W.</p><div id="chartUploads" class="grid"></div><div class="scan-actions" style="margin-top:12px"><button id="addChart" type="button">+ GRAFİK EKLE</button></div><p class="hint">Grafiklerde parite, zaman dilimi, mumlar ve fiyat ölçeği mümkün olduğunca görünür olsun.</p><button class="primary" id="analyze">YÜKLENEN GRAFİKLERİ ANALİZ ET</button><div id="status" class="status">En az bir grafik yükle.</div></section>
 <section class="panel hidden" id="results"><h2>04 — Analiz sonucu</h2><div id="direction" class="direction wait">BEKLE</div><div id="confidence" class="sub"></div><p id="reason" class="hint"></p>
 <div class="item" id="visualChartPanel" style="margin-top:16px">
  <small>15M GRAFİK ÜZERİNDE SENARYO ÇİZİMİ</small>
@@ -32,58 +32,88 @@
 const API="https://chart-pattern-ai-api.mahmutfezlek.workers.dev";
 const SCAN_API="/api/scanner";
 let scanBusy=false;
+const ACTIVE_KEY="grafikAnalizActiveSetupsV1";
+let activeSetups=(()=>{try{return JSON.parse(localStorage.getItem(ACTIVE_KEY)||"[]")}catch{return []}})();
+function saveActive(){localStorage.setItem(ACTIVE_KEY,JSON.stringify(activeSetups))}
 function fmtPrice(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";return Number(v).toLocaleString("en-US",{maximumFractionDigits:8});}
-async function runScan(){if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus"),rows=document.getElementById("scanRows");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="OKX USDT Perpetual pariteleri analiz ediliyor…";try{const r=await fetch(SCAN_API,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||("HTTP "+r.status));rows.replaceChildren();(d.results||[]).forEach(x=>{const tr=document.createElement("tr");const vals=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(Number(x.volumeRatio)||0).toFixed(2)+"x",(x.trend4h||"—")+" / "+(x.trend1h||"—"),x.macd||"—",x.utBot||"—",x.qqe||"—",(x.structure||"—")+" · "+(x.marketEvent||""),fmtPrice(x.entry),fmtPrice(x.stopLoss),fmtPrice(x.tp1),fmtPrice(x.tp2),fmtPrice(x.tp3)];vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const s=document.createElement("span");s.className="pill "+(String(v).includes("LONG")?"pill-long":String(v).includes("SHORT")?"pill-short":"pill-watch");s.textContent=v;td.appendChild(s)}else td.textContent=v;tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Pariteyi analiz alanına aktar";tr.addEventListener("click",()=>{document.getElementById("pair").value=x.symbol;document.getElementById("price").value=x.price;document.getElementById("pair").scrollIntoView({behavior:"smooth",block:"center"})});rows.appendChild(tr)});if(!(d.results||[]).length)rows.innerHTML='<tr><td colspan="7">Uygun sonuç bulunamadı.</td></tr>';status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.analyzed||d.results?.length||0)+" / "+(d.scanned||50)+" sözleşme analiz edildi · Güçlü LONG: "+(d.strongLongs||0)+" · Güçlü SHORT: "+(d.strongShorts||0)}catch(e){status.textContent="OKX tarama hatası: "+e.message;rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=17;td.textContent="OKX canlı verisi alınamadı. Vercel /api/scanner bağlantısını kontrol et.";tr.appendChild(td);rows.appendChild(tr)}finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}}
-document.getElementById("scanNow").addEventListener("click",runScan);runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
-function showImage(inputId,previewId){const input=document.getElementById(inputId),preview=document.getElementById(previewId);input.addEventListener("change",()=>{const file=input.files[0];if(!file)return;if(!["image/png","image/jpeg","image/webp"].includes(file.type)){alert("PNG, JPG veya WEBP grafik görseli seç.");input.value="";return}preview.src=URL.createObjectURL(file);preview.style.display="block"})}showImage("h4","p4");showImage("h1","p1");showImage("m15","p15");
-function imageToDataURL(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error("Görsel okunamadı."));reader.onload=()=>{const img=new Image();img.onerror=()=>reject(new Error("Görsel açılamadı."));img.onload=()=>{const max=1800,scale=Math.min(1,max/Math.max(img.width,img.height)),canvas=document.createElement("canvas");canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);const ctx=canvas.getContext("2d");ctx.drawImage(img,0,0,canvas.width,canvas.height);resolve(canvas.toDataURL("image/jpeg",0.88))};img.src=reader.result};reader.readAsDataURL(file)})}
-function put(id,value){const el=document.getElementById(id);if(el)el.textContent=value===undefined||value===null||value===""?"—":String(value)}
-function drawAnnotatedChart(file,ann,analysis){
- const canvas=document.getElementById("annotatedChart"),ctx=canvas.getContext("2d");
- const title=document.getElementById("visualPatternName"),note=document.getElementById("visualChartNote");
- if(!file){note.textContent="15M grafik dosyası bulunamadı.";return}
- const img=new Image(),url=URL.createObjectURL(file);
- img.onload=()=>{
-  canvas.width=img.naturalWidth;canvas.height=img.naturalHeight;ctx.drawImage(img,0,0);
-  const X=v=>Math.max(0,Math.min(1000,Number(v)))*canvas.width/1000;
-  const Y=v=>Math.max(0,Math.min(1000,Number(v)))*canvas.height/1000;
-  const palette={entry:"#35d39a",entry_zone:"#35d39a",stop:"#ff5577",stop_loss:"#ff5577",stoploss:"#ff5577",tp:"#55a9ff",take_profit:"#55a9ff",pattern:"#ffd166",support:"#35d39a",resistance:"#ff9f43",scenario:"#ffd166"};
-  const normalizeType=value=>{const t=String(value||"pattern").toLowerCase().replace(/[ -]/g,"_");if(t.includes("stop"))return "stop";if(t.includes("take")||t.startsWith("tp"))return "tp";if(t.includes("entry")||t.includes("giris")||t.includes("giriş"))return "entry";if(t.includes("support")||t.includes("destek"))return "support";if(t.includes("resistance")||t.includes("direnc")||t.includes("direnç"))return "resistance";if(t.includes("scenario")||t.includes("senaryo"))return "scenario";return "pattern"};
-  const font=Math.max(13,canvas.width/75),thick=Math.max(2,canvas.width/650);
-  (Array.isArray(ann?.lines)?ann.lines:[]).forEach(l=>{
-   if([l.x1,l.y1,l.x2,l.y2].some(v=>v===null||v===undefined||!Number.isFinite(Number(v))))return;
-   const color=palette[normalizeType(l.type)]||palette.pattern;
-   const x1=X(l.x1),y1=Y(l.y1),x2=X(l.x2),y2=Y(l.y2);
-   ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineWidth=thick*1.5;ctx.setLineDash(l.dashed?[9,7]:[]);
-   ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
-   if(l.arrow){const a=Math.atan2(y2-y1,x2-x1),len=Math.max(12,canvas.width/55);ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-len*Math.cos(a-.45),y2-len*Math.sin(a-.45));ctx.lineTo(x2-len*Math.cos(a+.45),y2-len*Math.sin(a+.45));ctx.closePath();ctx.fill()}
-   if(l.label){ctx.font="bold "+font+"px Arial";ctx.fillText(String(l.label),Math.min(canvas.width-ctx.measureText(String(l.label)).width-5,x2+6),Math.max(font+3,y2-font))}
-   ctx.restore();
-  });
-  (Array.isArray(ann?.levels)?ann.levels:[]).forEach(l=>{
-   if(l.y===null||l.y===undefined||!Number.isFinite(Number(l.y)))return;
-   const type=normalizeType(l.type),color=palette[type]||palette.pattern,y=Y(l.y);
-   ctx.save();ctx.strokeStyle=color;ctx.lineWidth=thick;ctx.setLineDash(type==="pattern"?[8,6]:[13,7]);ctx.beginPath();ctx.moveTo(canvas.width*.025,y);ctx.lineTo(canvas.width*.975,y);ctx.stroke();ctx.setLineDash([]);
-   const label=String(l.label||"SEVİYE")+(l.price?" · "+l.price:"");ctx.font="bold "+font+"px Arial";
-   const pad=8,w=Math.min(ctx.measureText(label).width+pad*2,canvas.width*.58),hh=font+12,x=canvas.width-w-5,top=Math.max(2,Math.min(canvas.height-hh,y-hh/2));
-   ctx.fillStyle=color;ctx.fillRect(x,top,w,hh);ctx.fillStyle="#08111f";ctx.fillText(label,x+pad,top+font+2);ctx.restore();
-  });
-  (Array.isArray(ann?.points)?ann.points:[]).forEach(p=>{
-   if(p.x===null||p.x===undefined||p.y===null||p.y===undefined||!Number.isFinite(Number(p.x))||!Number.isFinite(Number(p.y)))return;
-   const x=X(p.x),y=Y(p.y),r=Math.max(5,canvas.width/140),label=String(p.label||"");
-   ctx.save();ctx.fillStyle=palette.pattern;ctx.strokeStyle="#111827";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();if(label){ctx.font="bold "+font+"px Arial";ctx.lineWidth=3;ctx.strokeStyle="#111827";ctx.strokeText(label,x+r+5,y-r-3);ctx.fillStyle="#ffe6a3";ctx.fillText(label,x+r+5,y-r-3)}ctx.restore();
-  });
-  title.textContent="Formasyon: "+(ann?.pattern_name||analysis?.patterns||"Belirgin formasyon tespit edilmedi");
-  const drawableLevels=(Array.isArray(ann?.levels)?ann.levels:[]).filter(l=>l.y!==null&&l.y!==undefined).length;
-  const drawableLines=(Array.isArray(ann?.lines)?ann.lines:[]).length;
-  const drawablePoints=(Array.isArray(ann?.points)?ann.points:[]).length;
-  note.textContent=(ann?.note||"Grafik, tespit edilen formasyon ve işlem seviyeleriyle işaretlendi.")+" Çizilen: "+drawableLevels+" fiyat seviyesi, "+drawableLines+" yapı/senaryo çizgisi, "+drawablePoints+" olay noktası.";
-  if(drawableLevels===0&&drawableLines===0&&drawablePoints===0)note.textContent+=" Model bu görselde güvenilir koordinat üretemedi; fiyat seviyesi uydurulmadı. Daha net ve yakınlaştırılmış 15M grafik yükle.";
-  URL.revokeObjectURL(url);
- };
- img.onerror=()=>{note.textContent="Grafik görseli çizim için açılamadı.";URL.revokeObjectURL(url)};
- img.src=url;
+function renderStrong(){
+ const body=document.getElementById("strongRows");body.replaceChildren();
+ if(!activeSetups.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.textContent="Henüz güçlü sinyal yok.";tr.appendChild(td);body.appendChild(tr);return}
+ activeSetups.sort((a,b)=>b.createdAt-a.createdAt).forEach(x=>{
+  const tr=document.createElement("tr"),vals=[x.symbol,x.direction,fmtPrice(x.lastPrice),fmtPrice(x.entry),fmtPrice(x.retestPrice),fmtPrice(x.stopLoss),fmtPrice(x.tp1),x.status||"AKTİF"];
+  vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const b=document.createElement("span");b.className="pill "+(x.side==="LONG"?"pill-long":"pill-short");b.textContent=v;td.appendChild(b)}else td.textContent=v;tr.appendChild(td)});body.appendChild(tr);
+ });
 }
-const fields=[["entry","entry_zone"],["sl","stop_loss"],["tp1","tp1"],["tp2","tp2"],["tp3","tp3"],["trend","trend_4h"],["structure","structure_1h"],["method","entry_method"],["rr","risk_reward"],["breakout","breakout"],["retest","retest"],["fib","fibonacci"],["liquidity","liquidity"],["patterns","patterns"],["priceAction","price_action"],["invalid","invalid_condition"],["explanation","reason"]];
-document.getElementById("analyze").addEventListener("click",async()=>{const button=document.getElementById("analyze"),status=document.getElementById("status"),pair=document.getElementById("pair").value.trim().toUpperCase(),files={h4:document.getElementById("h4").files[0],h1:document.getElementById("h1").files[0],m15:document.getElementById("m15").files[0]};if(!pair){status.textContent="Önce parite adını yaz.";return}if(!files.h4||!files.h1||!files.m15){status.textContent="Lütfen 4H, 1H ve 15M grafiklerinin üçünü de yükle.";return}button.disabled=true;button.textContent="GRAFİKLER İNCELENİYOR…";status.textContent="Görseller hazırlanıyor…";document.getElementById("results").classList.add("hidden");try{const images={h4:await imageToDataURL(files.h4),h1:await imageToDataURL(files.h1),m15:await imageToDataURL(files.m15)};status.textContent="Yapay zekâ üç zaman dilimini karşılaştırıyor…";const response=await fetch(API+"/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pair,exchange:document.getElementById("exchange").value,price:document.getElementById("price").value.trim(),images})});let data;try{data=await response.json()}catch{throw new Error("Worker geçersiz yanıt döndürdü. "+response.status)}if(!response.ok||!data.ok)throw new Error(data.details||data.error||("Analiz isteği başarısız: HTTP "+response.status));const a=data.analysis||{};drawAnnotatedChart(files.m15,a.chart_annotations||{},a);fields.forEach(([id,key])=>put(id,a[key]));put("support",[a.support_1,a.support_2].filter(Boolean).join(" / "));put("resistance",[a.resistance_1,a.resistance_2].filter(Boolean).join(" / "));const direction=String(a.direction||"BEKLE").toUpperCase(),directionEl=document.getElementById("direction");directionEl.textContent=direction;directionEl.className="direction "+(direction==="LONG"?"long":direction==="SHORT"?"short":"wait");put("confidence","Güven değerlendirmesi: "+(a.confidence??"Belirtilmedi"));const warnings=document.getElementById("warnings");warnings.replaceChildren();(Array.isArray(a.warnings)?a.warnings:[]).forEach(w=>{const li=document.createElement("li");li.textContent=String(w);warnings.appendChild(li)});document.getElementById("results").classList.remove("hidden");status.textContent="Analiz tamamlandı. Sonuçları dikkatle incele.";document.getElementById("results").scrollIntoView({behavior:"smooth"})}catch(error){status.textContent="Hata: "+error.message}finally{button.disabled=false;button.textContent="ÜÇ GRAFİĞİ ANALİZ ET"}});
+function endedByStop(x,price){return Number.isFinite(price)&&Number.isFinite(Number(x.stopLoss))&&(x.side==="LONG"?price<=Number(x.stopLoss):price>=Number(x.stopLoss))}
+function renderScanner(results){
+ const rows=document.getElementById("scanRows");rows.replaceChildren();
+ const activeSymbols=new Set(activeSetups.map(x=>x.symbol));
+ const visible=(results||[]).filter(x=>!activeSymbols.has(x.symbol));
+ visible.forEach(x=>{
+  const tr=document.createElement("tr");const vals=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(Number(x.volumeRatio)||0).toFixed(2)+"x",(x.trend4h||"—")+" / "+(x.trend1h||"—"),x.macd||"—",x.utBot||"—",x.qqe||"—",(x.structure||"—")+" · "+(x.marketEvent||""),fmtPrice(x.entry),fmtPrice(x.stopLoss),fmtPrice(x.tp1),fmtPrice(x.tp2),fmtPrice(x.tp3)];
+  vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const b=document.createElement("span");b.className="pill "+(String(v).includes("LONG")?"pill-long":String(v).includes("SHORT")?"pill-short":"pill-watch");b.textContent=v;td.appendChild(b)}else td.textContent=v;tr.appendChild(td)});
+  tr.style.cursor="pointer";tr.title="Pariteyi analiz alanına aktar";tr.addEventListener("click",()=>{document.getElementById("pair").value=x.symbol;document.getElementById("price").value=x.price;document.getElementById("pair").scrollIntoView({behavior:"smooth",block:"center"})});rows.appendChild(tr);
+ });
+ if(!visible.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=17;td.textContent="Aktif güçlü sinyaller yukarıdaki sabit listede takip ediliyor.";tr.appendChild(td);rows.appendChild(tr)}
+}
+async function runScan(){
+ if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="OKX USDT Perpetual pariteleri ve aktif sinyaller analiz ediliyor…";
+ try{
+  const active=activeSetups.map(x=>x.symbol).join(",");
+  const r=await fetch(SCAN_API+(active?"?active="+encodeURIComponent(active):""),{cache:"no-store"});
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||("HTTP "+r.status));
+  const results=d.results||[],bySymbol=new Map(results.map(x=>[x.symbol,x]));
+  // Keep the original setup levels until the setup is objectively invalidated.
+  activeSetups=activeSetups.filter(old=>{
+   const now=bySymbol.get(old.symbol);if(!now)return true;
+   const price=Number(now.price);old.lastPrice=now.price;old.lastChecked=Date.now();
+   const oppositeBreak=old.side==="LONG"?(now.marketEvent||"").includes("KIRILIM ↓")&&now.trend4h==="DÜŞÜŞ"&&now.trend1h==="DÜŞÜŞ":(now.marketEvent||"").includes("KIRILIM ↑")&&now.trend4h==="YÜKSELİŞ"&&now.trend1h==="YÜKSELİŞ";
+   if(endedByStop(old,price)||oppositeBreak)return false;
+   old.status=now.setupValid?"GÜÇLÜLÜK SÜRÜYOR":"AKTİF — TEYİT BEKLENİYOR";
+   return true;
+  });
+  const known=new Set(activeSetups.map(x=>x.symbol));
+  results.filter(x=>x.setupValid&&!known.has(x.symbol)).forEach(x=>{
+   activeSetups.push({symbol:x.symbol,side:x.side,direction:x.direction,score:x.score,entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,lastPrice:x.price,createdAt:Date.now(),lastChecked:Date.now(),status:"YENİ GÜÇLÜ SİNYAL"});
+  });
+  saveActive();renderStrong();renderScanner(results);
+  status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.analyzed||results.length)+" / "+(d.scanned||50)+" ana parite · Güçlü LONG: "+activeSetups.filter(x=>x.side==="LONG").length+" · Güçlü SHORT: "+activeSetups.filter(x=>x.side==="SHORT").length;
+ }catch(e){status.textContent="OKX tarama hatası: "+e.message;const rows=document.getElementById("scanRows");rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=17;td.textContent="OKX canlı verisi alınamadı: "+e.message;tr.appendChild(td);rows.appendChild(tr)}
+ finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
+}
+document.getElementById("scanNow").addEventListener("click",runScan);renderStrong();runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
+const TIMEFRAMES=["1M","5M","15M","30M","1H","2H","4H","6H","12H","1D","1W"];
+let chartUploadCount=0;
+function addChartUpload(defaultTf="15M"){
+ const id=++chartUploadCount,wrap=document.createElement("div");wrap.className="upload";wrap.dataset.chartId=String(id);
+ const label=document.createElement("label");label.textContent="Grafik "+id+" — Zaman dilimi";
+ const select=document.createElement("select");select.className="chart-timeframe";TIMEFRAMES.forEach(tf=>{const o=document.createElement("option");o.value=tf;o.textContent=tf;if(tf===defaultTf)o.selected=true;select.appendChild(o)});
+ const input=document.createElement("input");input.type="file";input.accept="image/png,image/jpeg,image/webp";input.style.marginTop="8px";input.className="chart-file";
+ const preview=document.createElement("img");preview.className="preview";
+ const remove=document.createElement("button");remove.type="button";remove.textContent="Bu grafiği kaldır";remove.style.marginTop="8px";remove.addEventListener("click",()=>wrap.remove());
+ input.addEventListener("change",()=>{const file=input.files[0];if(!file)return;if(!["image/png","image/jpeg","image/webp"].includes(file.type)){alert("PNG, JPG veya WEBP grafik görseli seç.");input.value="";return}preview.src=URL.createObjectURL(file);preview.style.display="block"});
+ wrap.append(label,select,input,preview,remove);document.getElementById("chartUploads").appendChild(wrap);
+}
+document.getElementById("addChart").addEventListener("click",()=>addChartUpload());
+addChartUpload("4H");addChartUpload("1H");addChartUpload("15M");
+document.getElementById("analyze").addEventListener("click",async()=>{
+ const button=document.getElementById("analyze"),status=document.getElementById("status"),pair=document.getElementById("pair").value.trim().toUpperCase();
+ const charts=[...document.querySelectorAll("#chartUploads .upload")].map(box=>({timeframe:box.querySelector(".chart-timeframe").value,file:box.querySelector(".chart-file").files[0]})).filter(x=>x.file);
+ if(!pair){status.textContent="Önce parite adını yaz.";return}
+ if(!charts.length){status.textContent="En az bir grafik yükle.";return}
+ button.disabled=true;button.textContent="GRAFİKLER İNCELENİYOR…";status.textContent=charts.length+" grafik hazırlanıyor…";document.getElementById("results").classList.add("hidden");
+ try{
+  const chartData=[];for(const chart of charts)chartData.push({timeframe:chart.timeframe,image:await imageToDataURL(chart.file)});
+  status.textContent=charts.length+" grafik yapay zekâ tarafından karşılaştırılıyor…";
+  const response=await fetch(API+"/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({pair,exchange:document.getElementById("exchange").value,price:document.getElementById("price").value.trim(),charts:chartData})});
+  let data;try{data=await response.json()}catch{throw new Error("Worker geçersiz yanıt döndürdü. "+response.status)}
+  if(!response.ok||!data.ok)throw new Error(data.details||data.error||("Analiz isteği başarısız: HTTP "+response.status));
+  const a=data.analysis||{},mainChart=charts.find(x=>x.timeframe==="15M")||charts[0];drawAnnotatedChart(mainChart.file,a.chart_annotations||{},a);
+  fields.forEach(([id,key])=>put(id,a[key]));put("support",[a.support_1,a.support_2].filter(Boolean).join(" / "));put("resistance",[a.resistance_1,a.resistance_2].filter(Boolean).join(" / "));
+  const direction=String(a.direction||"BEKLE").toUpperCase(),directionEl=document.getElementById("direction");directionEl.textContent=direction;directionEl.className="direction "+(direction==="LONG"?"long":direction==="SHORT"?"short":"wait");
+  put("confidence","Güven değerlendirmesi: "+(a.confidence??"Belirtilmedi"));const warnings=document.getElementById("warnings");warnings.replaceChildren();(Array.isArray(a.warnings)?a.warnings:[]).forEach(w=>{const li=document.createElement("li");li.textContent=String(w);warnings.appendChild(li)});
+  document.getElementById("results").classList.remove("hidden");status.textContent="Analiz tamamlandı: "+charts.map(x=>x.timeframe).join(", ");document.getElementById("results").scrollIntoView({behavior:"smooth"});
+ }catch(error){status.textContent="Hata: "+error.message}
+ finally{button.disabled=false;button.textContent="YÜKLENEN GRAFİKLERİ ANALİZ ET"}
+});
 </script></body></html>
