@@ -1,8 +1,6 @@
-name: OKX Telegram Candidate and Confirmed Alerts
+name: Legacy OKX Telegram Scan (manual only)
 
 on:
-  schedule:
-    - cron: "*/5 * * * *"
   workflow_dispatch:
 
 permissions:
