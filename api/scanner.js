@@ -348,14 +348,16 @@ function almazovTf(rows){
 function buildAlmazovSignal(rows4,rows1,rows15,price,atrValue){
   const t4=almazovTf(rows4),t1=almazovTf(rows1),t15=almazovTf(rows15);
   const atr=atrValue||price*.01;
-  const bullContext=t4.trend==="BULLISH"&&t1.trend!=="BEARISH";
-  const bearContext=t4.trend==="BEARISH"&&t1.trend!=="BULLISH";
-  const longTrigger=t15.bos==="BULLISH"||t15.sweepLow;
-  const shortTrigger=t15.bos==="BEARISH"||t15.sweepHigh;
+  // Reversal hunter: require a genuine 15M CHoCH against an established 4H+1H trend.
+  // LONG catches a confirmed bearish-to-bullish structure turn; SHORT catches bullish-to-bearish.
+  const longContext=t4.trend==="BEARISH"&&t1.trend==="BEARISH";
+  const shortContext=t4.trend==="BULLISH"&&t1.trend==="BULLISH";
+  const longTrigger=t15.bos==="BULLISH"&&t15.choch;
+  const shortTrigger=t15.bos==="BEARISH"&&t15.choch;
   let side=null,reason=[];
-  if(longTrigger&&bullContext){side="LONG";if(t15.bos==="BULLISH")reason.push("15M BOS yukarı");if(t15.choch)reason.push("15M CHoCH");if(t15.sweepLow)reason.push("15M dip sweep");reason.push("4H/1H yükseliş bağlamı");}
-  else if(shortTrigger&&bearContext){side="SHORT";if(t15.bos==="BEARISH")reason.push("15M BOS aşağı");if(t15.choch)reason.push("15M CHoCH");if(t15.sweepHigh)reason.push("15M tepe sweep");reason.push("4H/1H düşüş bağlamı");}
-  const confirmed=!!side&&!!t15.bos&&((side==="LONG"&&t1.trend==="BULLISH"&&t4.trend==="BULLISH")||(side==="SHORT"&&t1.trend==="BEARISH"&&t4.trend==="BEARISH"));
+  if(longTrigger&&longContext){side="LONG";reason.push("15M yukarı BOS + CHoCH","4H düşüş yapısı","1H düşüş yapısı: dip dönüşü");}
+  else if(shortTrigger&&shortContext){side="SHORT";reason.push("15M aşağı BOS + CHoCH","4H yükseliş yapısı","1H yükseliş yapısı: tepe dönüşü");}
+  const confirmed=!!side;
   const risk=Math.max(atr*1.2,price*.001);
   const stop=side==="LONG"?Math.min(t15.low??price-risk,price-risk*.35):side==="SHORT"?Math.max(t15.high??price+risk,price+risk*.35):null;
   const actualRisk=side?Math.max(Math.abs(price-stop),atr*.6):null;
@@ -365,7 +367,7 @@ function buildAlmazovSignal(rows4,rows1,rows15,price,atrValue){
     bos15m:t15.bos,choch15m:t15.choch,sweepHigh15m:t15.sweepHigh,sweepLow15m:t15.sweepLow,
     status:!side?"BEKLE":confirmed?"ONAYLI":"ADAY",side,confirmed,
     entry:side?fmt(price):null,stopLoss:side?fmt(stop):null,tp1:targets[0]??null,tp2:targets[1]??null,tp3:targets[2]??null,
-    confidence:side?(confirmed?82:68):0,reason:reason.join(" · "),
+    confidence:side?85:0,reason:reason.join(" · "),
     candleTime:t15.barTime
   };
 }
@@ -565,7 +567,8 @@ export default async function handler(req,res){
       results,
       patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
       reversalRadar:results.flatMap(x=>(x.reversalSignals||[]).map(p=>({...p,score:x.score,price:x.price}))).sort((a,b)=>b.confidence-a.confidence),
-      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true,reversalTimeframes:["15M","1H","4H"],universe:"POPULAR_LIVE_USDT_LINEAR_SWAPS"},
+      hunterSignals:results.filter(x=>x.almazov?.confirmed&&x.almazov.confidence>=85).map(x=>({symbol:x.symbol,side:x.almazov.side,status:"ONAYLI",confidence:x.almazov.confidence,entry:x.almazov.entry,stopLoss:x.almazov.stopLoss,tp1:x.almazov.tp1,tp2:x.almazov.tp2,tp3:x.almazov.tp3,reason:x.almazov.reason,trend4h:x.almazov.trend4h,trend1h:x.almazov.trend1h,candleTime:x.almazov.candleTime,price:x.price})),
+      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true,reversalTimeframes:["15M","1H","4H"],reversalMode:"CONFIRMED_15M_CHOCH_AGAINST_4H_1H",minHunterConfidence:85,universe:"POPULAR_LIVE_USDT_LINEAR_SWAPS"},
       updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
       note:"Popüler coin listesindeki, OKX üzerinde aktif USDT perpetual sözleşmesi bulunan pariteler küçük partilerle taranır. Tepe/dip adayları 15M giriş, 1H yapı ve 4H bağlamıyla değerlendirilir. Skor olasılık garantisi değildir."
     });
