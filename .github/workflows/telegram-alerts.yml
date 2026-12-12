@@ -15,7 +15,7 @@ concurrency:
 jobs:
   scan-and-notify:
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 10
     steps:
       - name: Restore sent-alert state
         uses: actions/cache@v4
@@ -37,7 +37,33 @@ jobs:
           test -n "$TELEGRAM_BOT_TOKEN" || { echo "Missing TELEGRAM_BOT_TOKEN secret"; exit 1; }
           test -n "$TELEGRAM_CHAT_ID" || { echo "Missing TELEGRAM_CHAT_ID secret"; exit 1; }
           mkdir -p .alert-state
-          curl --fail --silent --show-error --max-time 180 "$SCANNER_URL" -o /tmp/scan.json
+          node <<'FETCH'
+          const fs=require('fs');
+          (async()=>{
+            let offset=0,total=0,done=false,passes=0,all={ok:true,source:'OKX ALL USDT Linear Perpetual',results:[],patternRadar:[],reversalRadar:[],analyzed:0,scanned:0,failed:0,errors:[]};
+            while(!done&&passes<250){
+              const url=new URL(process.env.SCANNER_URL);
+              url.searchParams.set('offset',String(offset));
+              url.searchParams.set('batchSize','8');
+              const response=await fetch(url,{signal:AbortSignal.timeout(60000)});
+              if(!response.ok)throw new Error('Scanner HTTP '+response.status);
+              const page=await response.json();
+              if(!page.ok)throw new Error(page.error||'Scanner returned no data');
+              total=page.universeTotal||total;
+              all.results.push(...(page.results||[]));
+              all.patternRadar.push(...(page.patternRadar||[]));
+              all.reversalRadar.push(...(page.reversalRadar||[]));
+              all.analyzed+=page.analyzed||0;all.scanned+=page.scanned||0;all.failed+=page.failed||0;
+              all.errors.push(...(page.errors||[]));
+              offset=page.nextOffset??(offset+(page.scanned||0));done=!!page.done||!page.scanned;passes++;
+              console.log('Full-market scan progress:',offset,'/',total);
+            }
+            if(!done)throw new Error('Full-market scan did not complete within batch limit');
+            all.universeTotal=total;all.done=true;all.updatedAt=new Date().toISOString();
+            fs.writeFileSync('/tmp/scan.json',JSON.stringify(all));
+            console.log('Completed full OKX universe:',all.analyzed,'/',total);
+          })().catch(e=>{console.error(e);process.exit(1)});
+          FETCH
           node <<'NODE'
           const fs=require('fs');
           const statePath='.alert-state/sent.json';
