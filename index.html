@@ -14,7 +14,7 @@
 <body><main>
 <header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
-<section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div class="item" style="margin-top:14px"><strong>GÜÇLÜ DESTEK / DİRENÇ RADARI</strong><p class="hint">4H ve 1H geçmiş pivotlarında en az iki temasla oluşan, fiyata %2,5 veya daha yakın güçlü bölgeler. Temas tek başına dönüş teyidi değildir.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>BÖLGE</th><th>SEVİYE</th><th>UZAKLIK</th><th>TEMAS</th><th>GÜÇ</th><th>ZAMAN DİLİMİ</th><th>DURUM</th></tr></thead><tbody id="srRows"><tr><td colspan="8">Radar verisi bekleniyor…</td></tr></tbody></table></div></div><div class="item" style="margin-top:14px"><strong>FORMASYON RADARI</strong><p class="hint">4H ve 1H mumlarında tespit edilen çift tepe/dip ve üçgen formasyonları. Coini seçince gerçek mum grafiğinde formasyon çizgileri ve olası yön gösterilir. Kırılım teyidi olmadan kesin yön kabul edilmez.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>FORMASYON</th><th>ZAMAN</th><th>OLASI YÖN</th><th>GÜVEN SKORU</th><th>KIRILIM SEVİYESİ</th><th>AÇIKLAMA</th></tr></thead><tbody id="patternRows"><tr><td colspan="7">Formasyon verisi bekleniyor…</td></tr></tbody></table></div></div><div class="item" style="margin-top:14px"><strong>GÜÇLÜ SİNYALLER — AKTİF TAKİP</strong><p class="hint">Güçlü LONG/SHORT adayları yeni taramalarda kaybolmaz. İlk giriş/stop/hedef seviyeleri korunur; stop seviyesi veya ters yönde güçlü kırılım gerçekleşince aktif listeden çıkar.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SON FİYAT</th><th>İLK GİRİŞ</th><th>RETEST FİYATI</th><th>İLK STOP</th><th>TP1</th><th>TAKİP</th></tr></thead><tbody id="strongRows"><tr><td colspan="8">Henüz güçlü sinyal yok.</td></tr></tbody></table></div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM</th><th>4H/1H</th><th>MACD</th><th>UT</th><th>QQE</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
+<section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div class="item" style="margin-top:14px"><strong>GÜÇLÜ DESTEK / DİRENÇ RADARI</strong><p class="hint">4H ve 1H geçmiş pivotlarında en az iki temasla oluşan, fiyata %2,5 veya daha yakın güçlü bölgeler. Temas tek başına dönüş teyidi değildir.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>BÖLGE</th><th>SEVİYE</th><th>UZAKLIK</th><th>TEMAS</th><th>GÜÇ</th><th>ZAMAN DİLİMİ</th><th>DURUM</th></tr></thead><tbody id="srRows"><tr><td colspan="8">Radar verisi bekleniyor…</td></tr></tbody></table></div></div><div class="item" style="margin-top:14px"><strong>FORMASYON RADARI</strong><p class="hint">Yalnızca 4H ve 1H yön onayı bulunan 15M formasyonları listelenir. Coini seçince formasyon, hedef yön oku ve kırılım seviyesi 15M grafikte gösterilir.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>FORMASYON</th><th>ZAMAN</th><th>OLASI YÖN</th><th>GÜVEN SKORU</th><th>KIRILIM SEVİYESİ</th><th>AÇIKLAMA</th></tr></thead><tbody id="patternRows"><tr><td colspan="7">Formasyon verisi bekleniyor…</td></tr></tbody></table></div></div><div class="item" style="margin-top:14px"><strong>GÜÇLÜ SİNYALLER — AKTİF TAKİP</strong><p class="hint">Güçlü LONG/SHORT adayları yeni taramalarda kaybolmaz. İlk giriş/stop/hedef seviyeleri korunur; stop seviyesi veya ters yönde güçlü kırılım gerçekleşince aktif listeden çıkar.</p><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SON FİYAT</th><th>İLK GİRİŞ</th><th>RETEST FİYATI</th><th>İLK STOP</th><th>TP1</th><th>TAKİP</th></tr></thead><tbody id="strongRows"><tr><td colspan="8">Henüz güçlü sinyal yok.</td></tr></tbody></table></div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM</th><th>4H/1H</th><th>MACD</th><th>UT</th><th>QQE</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
 <footer>Bu araç otomatik alım satım yapmaz. Teknik analiz olasılık senaryosudur; kesin sonuç veya kazanç garantisi değildir. Görselde okunmayan fiyat seviyeleri tahmin edilmemelidir. İşlem öncesinde seviyeleri TradingView üzerinde doğrula.</footer>
 </main>
 <div id="coinChartModal" class="chart-modal" role="dialog" aria-modal="true" aria-label="Coin grafik analizi">
@@ -108,7 +108,7 @@ document.getElementById("scanNow").addEventListener("click",runScan);renderStron
 let activeChartSetup=null, chartCandles=[], activeBar="15m";
 const chartModal=document.getElementById("coinChartModal");
 function openCoinChart(x){
- activeChartSetup={...x};activeBar=x.pattern?(x.pattern.timeframe==="4H"?"4H":"1H"):"15m";
+ activeChartSetup={...x};activeBar="15m";
  document.getElementById("coinChartTitle").textContent=x.symbol+" · "+x.direction;
  document.getElementById("coinChartSubtitle").textContent=x.pattern?(x.pattern.name+" · "+x.pattern.direction+" · "+x.pattern.confidence+"/100 · "+x.pattern.detail):"OKX gerçek mum verisi · Tarama anında hesaplanan seviyeler";
  document.getElementById("coinChartModal").classList.add("open");
@@ -124,7 +124,7 @@ document.querySelectorAll("[data-bar]").forEach(b=>b.addEventListener("click",()
 function levelValue(v){const n=Number(v);return Number.isFinite(n)&&n>0?n:null}
 function drawRealChart(rows,setup){
  const canvas=document.getElementById("coinChartCanvas"),ctx=canvas.getContext("2d");
- const W=Math.max(320,Math.floor(canvas.clientWidth||900)),H=460,dpr=Math.min(2,window.devicePixelRatio||1);
+ const W=Math.max(360,Math.floor(canvas.clientWidth||900)),H=460,dpr=Math.min(2,window.devicePixelRatio||1);
  canvas.width=W*dpr;canvas.height=H*dpr;canvas.style.height=H+"px";ctx.scale(dpr,dpr);
  ctx.fillStyle="#080d18";ctx.fillRect(0,0,W,H);
  const candles=rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4]})).filter(x=>[x.o,x.h,x.l,x.c].every(Number.isFinite));
@@ -139,17 +139,41 @@ function drawRealChart(rows,setup){
   {name:"DESTEK",v:levelValue(setup.support),color:"#27c99a"},
   {name:"DİRENÇ",v:levelValue(setup.resistance),color:"#ff8b65"}
  ].filter(x=>x.v);
- let min=Math.min(...candles.map(x=>x.l),...levels.map(x=>x.v)),max=Math.max(...candles.map(x=>x.h),...levels.map(x=>x.v));
- const pad=(max-min)*.08||Math.abs(max)*.002||1;min-=pad;max+=pad;
- const left=82,right=18,top=22,bottom=34,plotW=W-left-right,plotH=H-top-bottom;
+ const pattern=setup.pattern;
+ const arrowTarget=levelValue(pattern?.target)||levelValue(setup.tp1);
+ let min=Math.min(...candles.map(x=>x.l),...levels.map(x=>x.v),...(arrowTarget?[arrowTarget]:[]));
+ let max=Math.max(...candles.map(x=>x.h),...levels.map(x=>x.v),...(arrowTarget?[arrowTarget]:[]));
+ const pad=(max-min)*.09||Math.abs(max)*.002||1;min-=pad;max+=pad;
+ const left=82,right=174,top=22,bottom=34,plotW=W-left-right,plotH=H-top-bottom;
  const y=v=>top+(max-v)/(max-min)*plotH;
  ctx.font="11px Arial";ctx.textAlign="right";ctx.textBaseline="middle";
  for(let i=0;i<=5;i++){const val=max-(max-min)*i/5,yy=y(val);ctx.strokeStyle="#1d2a40";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(W-right,yy);ctx.stroke();ctx.fillStyle="#9aabc4";ctx.fillText(val.toPrecision(7),left-8,yy)}
  const step=plotW/candles.length,cw=Math.max(2,Math.min(10,step*.62));
- candles.forEach((c,i)=>{const x=left+i*step+step/2,up=c.c>=c.o;ctx.strokeStyle=up?"#35d39a":"#ff5577";ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x,y(c.h));ctx.lineTo(x,y(c.l));ctx.stroke();const yy=Math.min(y(c.o),y(c.c)),hh=Math.max(1,Math.abs(y(c.o)-y(c.c)));ctx.fillRect(x-cw/2,yy,cw,hh)});
- if(setup.pattern&&Array.isArray(setup.pattern.points)){const pts=setup.pattern.points;ctx.save();ctx.strokeStyle="#ffd166";ctx.fillStyle="#ffd166";ctx.lineWidth=2.5;ctx.beginPath();pts.forEach((p,i)=>{const idx=Math.max(0,Math.min(candles.length-1,p.i-(rows.length-candles.length))),xx=left+idx*step+step/2,yy=y(p.p);if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy)});ctx.stroke();pts.forEach(p=>{const idx=Math.max(0,Math.min(candles.length-1,p.i-(rows.length-candles.length))),xx=left+idx*step+step/2,yy=y(p.p);ctx.beginPath();ctx.arc(xx,yy,4,0,Math.PI*2);ctx.fill();ctx.font="11px Arial";ctx.textAlign="left";ctx.fillText(p.label||"",xx+5,yy-8)});ctx.restore()}
- levels.forEach(l=>{const yy=y(l.v);ctx.save();ctx.strokeStyle=l.color;ctx.lineWidth=l.name==="GİRİŞ"||l.name==="STOP"?2:1.4;ctx.setLineDash(l.name==="RETEST"?[6,4]:[]);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(W-right,yy);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle=l.color;const label=l.name+" "+l.v.toPrecision(8);const tw=ctx.measureText(label).width+12;ctx.fillRect(W-right-tw,yy-9,tw,18);ctx.fillStyle="#07101d";ctx.textAlign="center";ctx.fillText(label,W-right-tw/2,yy);ctx.restore()});
- ctx.fillStyle="#9aabc4";ctx.textAlign="left";ctx.fillText("OKX · "+setup.symbol+" · "+activeBar.toUpperCase(),left,H-12);
+ candles.forEach((c,i)=>{const xx=left+i*step+step/2,up=c.c>=c.o;ctx.strokeStyle=up?"#35d39a":"#ff5577";ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(c.h));ctx.lineTo(xx,y(c.l));ctx.stroke();const yy=Math.min(y(c.o),y(c.c)),hh=Math.max(1,Math.abs(y(c.o)-y(c.c)));ctx.fillRect(xx-cw/2,yy,cw,hh)});
+ // Draw detected pattern structure on the same 15M candles used by the scanner.
+ if(pattern&&Array.isArray(pattern.points)){
+  const pts=pattern.points.filter(p=>Number.isFinite(+p.i)&&Number.isFinite(+p.p));
+  if(pts.length>=2){ctx.save();ctx.strokeStyle="#ffd166";ctx.fillStyle="#ffd166";ctx.lineWidth=2.6;ctx.beginPath();
+   pts.forEach((p,i)=>{const idx=Math.max(0,Math.min(candles.length-1,Math.round(p.i))),xx=left+idx*step+step/2,yy=y(+p.p);if(i===0)ctx.moveTo(xx,yy);else ctx.lineTo(xx,yy)});
+   ctx.stroke();
+   pts.forEach(p=>{const idx=Math.max(0,Math.min(candles.length-1,Math.round(p.i))),xx=left+idx*step+step/2,yy=y(+p.p);ctx.beginPath();ctx.arc(xx,yy,4,0,Math.PI*2);ctx.fill();ctx.font="bold 10px Arial";ctx.textAlign="left";ctx.fillText(p.label||"",Math.min(W-right-70,xx+5),yy-9)});
+   ctx.restore();
+  }
+ }
+ // Clear directional arrow from the latest price toward the pattern's projected target.
+ if(pattern&&arrowTarget){
+  const up=String(pattern.direction).startsWith("YUKARI"),x1=left+plotW*.72,y1=y(candles.at(-1).c),x2=left+plotW*.96,y2=y(arrowTarget);
+  ctx.save();ctx.strokeStyle=up?"#35d39a":"#ff5577";ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=4;ctx.setLineDash([8,5]);ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();ctx.setLineDash([]);
+  const ang=Math.atan2(y2-y1,x2-x1),head=13;ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-head*Math.cos(ang-.5),y2-head*Math.sin(ang-.5));ctx.lineTo(x2-head*Math.cos(ang+.5),y2-head*Math.sin(ang+.5));ctx.closePath();ctx.fill();
+  ctx.font="bold 12px Arial";ctx.textAlign="center";ctx.fillText(up?"OLASI YUKARI YÖN":"OLASI AŞAĞI YÖN",x1+(x2-x1)*.55,Math.max(top+12,Math.min(H-bottom-12,y1+(y2-y1)*.55-14)));ctx.restore();
+ }
+ // Price lines remain at exact values; labels are vertically separated in a dedicated right gutter.
+ levels.forEach(l=>{const yy=y(l.v);ctx.save();ctx.strokeStyle=l.color;ctx.lineWidth=l.name==="GİRİŞ"||l.name==="STOP"?2.2:1.3;ctx.setLineDash(l.name==="RETEST"?[6,4]:[]);ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(W-right,yy);ctx.stroke();ctx.restore()});
+ const labels=levels.map(l=>({...l,actualY:y(l.v),labelY:y(l.v)})).sort((a,b)=>a.labelY-b.labelY);
+ const minGap=21;for(let i=1;i<labels.length;i++)labels[i].labelY=Math.max(labels[i].labelY,labels[i-1].labelY+minGap);
+ const maxLabel=H-bottom-9;if(labels.length&&labels.at(-1).labelY>maxLabel){labels.at(-1).labelY=maxLabel;for(let i=labels.length-2;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,labels[i+1].labelY-minGap)}
+ labels.forEach(l=>{ctx.save();ctx.font="bold 10px Arial";ctx.textAlign="left";ctx.textBaseline="middle";const text=l.name+" "+fmtPrice(l.v),tw=ctx.measureText(text).width+12;ctx.fillStyle=l.color;ctx.fillRect(W-right+5,l.labelY-8,tw,16);ctx.fillStyle="#07101d";ctx.fillText(text,W-right+11,l.labelY);if(Math.abs(l.labelY-l.actualY)>3){ctx.strokeStyle=l.color;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(W-right,l.actualY);ctx.lineTo(W-right+3,l.labelY);ctx.stroke()}ctx.restore()});
+ ctx.fillStyle="#9aabc4";ctx.textAlign="left";ctx.fillText("OKX · "+setup.symbol+" · 15M",left,H-12);
 }
 async function loadCoinChart(){
  if(!activeChartSetup)return;
@@ -159,7 +183,7 @@ async function loadCoinChart(){
   const r=await fetch("/api/klines?symbol="+encodeURIComponent(symbol)+"&bar="+encodeURIComponent(activeBar),{cache:"no-store"});
   const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");
   chartCandles=d.data||[];drawRealChart(chartCandles,activeChartSetup);
-  status.textContent=chartCandles.length+" gerçek OKX mumu · "+(activeChartSetup.pattern?"Sarı çizgiler tespit edilen "+activeChartSetup.pattern.name+" formasyonunu gösterir.":"Seviyeler tarama sırasında hesaplanan değerlerdir.");
+  status.textContent=chartCandles.length+" gerçek OKX 15M mumu · "+(activeChartSetup.pattern?"4H + 1H onaylı "+activeChartSetup.pattern.name+" · Sarı çizgiler formasyonu, ok olası hedef yönünü gösterir.":"Seviyeler tarama sırasında hesaplanan değerlerdir.");
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").innerHTML=[
    ["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
