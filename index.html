@@ -32,7 +32,16 @@ const API="https://chart-pattern-ai-api.mahmutfezlek.workers.dev";
 const SCAN_API="/api/scanner";
 let scanBusy=false;
 const ACTIVE_KEY="grafikAnalizActiveSetupsV1";
-let activeSetups=(()=>{try{return JSON.parse(localStorage.getItem(ACTIVE_KEY)||"[]")}catch{return []}})();
+let activeSetups=(()=>{try{
+ const saved=JSON.parse(localStorage.getItem(ACTIVE_KEY)||"[]");
+ return Array.isArray(saved)?saved.filter(x=>{
+  const entry=Number(x.entry),stop=Number(x.stopLoss),tp=Number(x.tp1),last=Number(x.lastPrice);
+  return x&&typeof x.symbol==="string"&&/^[A-Z0-9]{2,24}USDT$/.test(x.symbol)&&
+   [entry,stop,tp,last].every(v=>Number.isFinite(v)&&v>0)&&
+   Math.abs(entry-stop)>Math.max(entry*0.0001,1e-12)&&
+   Math.abs(entry-tp)>Math.max(entry*0.0001,1e-12);
+ }):[];
+ }catch{return []}})();
 function saveActive(){localStorage.setItem(ACTIVE_KEY,JSON.stringify(activeSetups))}
 function fmtPrice(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";return Number(v).toLocaleString("en-US",{maximumFractionDigits:8});}
 function renderStrong(){
@@ -83,7 +92,7 @@ async function runScan(){
  try{
   const active=activeSetups.map(x=>x.symbol).join(",");
   const r=await fetch(SCAN_API+(active?"?active="+encodeURIComponent(active):""),{cache:"no-store"});
-  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||("HTTP "+r.status));
+  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||(d.errors?.[0]?.error)||("Tarama sonucu üretilemedi (HTTP "+r.status+")"));
   const results=d.results||[],bySymbol=new Map(results.map(x=>[x.symbol,x]));
   // Keep the original setup levels until the setup is objectively invalidated.
   activeSetups=activeSetups.filter(old=>{
