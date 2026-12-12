@@ -378,6 +378,9 @@ async function analyze(id,t,oiMap,btcShock){
     const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const nearSupport=supportDistance!=null&&supportDistance<=1.2,nearResistance=resistanceDistance!=null&&resistanceDistance<=1.2;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
+  const rsiPrevious=RSI(c.slice(0,-1),14),rsiChange=rsi!=null&&rsiPrevious!=null?rsi-rsiPrevious:null;
+  const high24=Number(t.high24h),low24=Number(t.low24h),range24=high24-low24;
+  const pricePosition24h=Number.isFinite(range24)&&range24>0?(price-low24)/range24*100:null;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
   const emaBull=e20>e50&&c.at(-1)>e20,emaBear=e20<e50&&c.at(-1)<e20;
   const macdBull=!!macd&&macd.histogram>0&&macd.histogram>=macd.prev;
@@ -456,7 +459,7 @@ async function analyze(id,t,oiMap,btcShock){
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
-    change24h:fmt(+t.last/+t.open24h*100-100),rsi:fmt(rsi),volumeRatio:fmt(volRatio),
+    change24h:fmt(+t.last/+t.open24h*100-100),rsi:fmt(rsi),rsiPrevious:fmt(rsiPrevious),rsiChange:fmt(rsiChange),pricePosition24h:fmt(pricePosition24h),high24h:fmt(high24),low24h:fmt(low24),volumeRatio:fmt(volRatio),
     trend4h:trend4,trend1h:trend1,trend1d,ema200Daily:fmt(dEma200),macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
     macdHistogram:fmt(macd?.histogram),adx:fmt(adxVal),qqe:qqeProxy(c),
     structure:dir==="LONG"?(st.breakoutUp?"BOS ↑":st.retestUp?"RETEST ↑":"YATAY"):(st.breakoutDown?"BOS ↓":st.retestDown?"RETEST ↓":"YATAY"),
