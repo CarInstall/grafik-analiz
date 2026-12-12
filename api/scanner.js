@@ -76,6 +76,29 @@ function findSRZones(rows,price,atrValue){
   };
   return {supports:cluster(lows,"DESTEK"),resistances:cluster(highs,"DİRENÇ")};
 }
+
+function detectPatterns(rows,tf){
+  const start=Math.max(0,rows.length-70), r=rows.slice(start), n=r.length;
+  const highs=[],lows=[];
+  for(let i=2;i<n-2;i++){
+    const h=+r[i][2],l=+r[i][3];
+    if(h>=+r[i-1][2]&&h>=+r[i-2][2]&&h>=+r[i+1][2]&&h>=+r[i+2][2])highs.push({i:i+start,p:h});
+    if(l<=+r[i-1][3]&&l<=+r[i-2][3]&&l<=+r[i+1][3]&&l<=+r[i+2][3])lows.push({i:i+start,p:l});
+  }
+  const out=[],last=+rows.at(-1)[4],atr=ATR(rows)||last*.01;
+  const add=(name,direction,confidence,pts,detail,trigger)=>out.push({name,direction,confidence,timeframe:tf,points:pts,detail,trigger:fmt(trigger),price:fmt(last)});
+  const near=(a,b)=>Math.abs(a.p-b.p)<=Math.max(atr*.8,last*.006);
+  if(highs.length>=2){const a=highs.at(-2),b=highs.at(-1);if(near(a,b)&&b.i-a.i>=5&&b.i>=n+start-28){const mid=lows.filter(x=>x.i>a.i&&x.i<b.i).sort((x,y)=>y.p-x.p)[0];if(mid)add("Çift Tepe","AŞAĞI",72,[{i:a.i,p:a.p,label:"Tepe 1"},{i:mid.i,p:mid.p,label:"Boyun"},{i:b.i,p:b.p,label:"Tepe 2"}],"İki benzer tepe oluştu. Boyun çizgisi aşağı kırılmadan formasyon onaylanmaz.",mid.p)}}
+  if(lows.length>=2){const a=lows.at(-2),b=lows.at(-1);if(near(a,b)&&b.i-a.i>=5&&b.i>=n+start-28){const mid=highs.filter(x=>x.i>a.i&&x.i<b.i).sort((x,y)=>x.p-y.p)[0];if(mid)add("Çift Dip","YUKARI",72,[{i:a.i,p:a.p,label:"Dip 1"},{i:mid.i,p:mid.p,label:"Boyun"},{i:b.i,p:b.p,label:"Dip 2"}],"İki benzer dip oluştu. Boyun çizgisi yukarı kırılmadan formasyon onaylanmaz.",mid.p)}}
+  const recentH=highs.slice(-3),recentL=lows.slice(-3);
+  if(recentH.length>=2&&recentL.length>=2){
+    const hs=recentH.at(-1).p-recentH[0].p,ls=recentL.at(-1).p-recentL[0].p;
+    if(Math.abs(hs)<atr*1.5&&ls>atr*1.5)add("Yükselen Üçgen","YUKARI",68,[{i:recentL[0].i,p:recentL[0].p,label:"Yükselen dip"},{i:recentH.at(-1).i,p:recentH.at(-1).p,label:"Yatay direnç"}],"Yatay direnç ve yükselen dipler. Yukarı kırılım ve hacim teyidi beklenir.",recentH.at(-1).p);
+    else if(Math.abs(ls)<atr*1.5&&hs< -atr*1.5)add("Alçalan Üçgen","AŞAĞI",68,[{i:recentH[0].i,p:recentH[0].p,label:"Alçalan tepe"},{i:recentL.at(-1).i,p:recentL.at(-1).p,label:"Yatay destek"}],"Yatay destek ve alçalan tepeler. Aşağı kırılım teyidi beklenir.",recentL.at(-1).p);
+    else if(hs< -atr&&ls>atr)add("Simetrik Üçgen","KIRILIM BEKLENİYOR",64,[{i:recentH[0].i,p:recentH[0].p,label:"Alçalan üst çizgi"},{i:recentH.at(-1).i,p:recentH.at(-1).p,label:"Üst çizgi"},{i:recentL[0].i,p:recentL[0].p,label:"Yükselen alt çizgi"},{i:recentL.at(-1).i,p:recentL.at(-1).p,label:"Alt çizgi"}],"Daralan fiyat aralığı. Yön, gerçek kırılım gerçekleşmeden belli değildir.",last);
+  }
+  return out.filter(x=>x.points.length>=2);
+}
 async function analyze(id,t){
   const [h4,h1,m15]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m")]);
   const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
@@ -86,6 +109,7 @@ async function analyze(id,t){
   const sr4=findSRZones(h4.rows,price,ATR(h4.rows)),sr1=findSRZones(h1.rows,price,ATR(h1.rows));
   const mergedZones=(kind)=>{const a=sr4[kind],b=sr1[kind],all=[...a.map(z=>({...z,tf:"4H"})),...b.map(z=>({...z,tf:"1H"}))];return all.map(z=>{const match=all.find(q=>q!==z&&Math.abs(q.price-z.price)<=Math.max(atr||price*.003,price*.001)*.45);return {...z,strength:Math.min(100,z.strength+(match?20:0)),timeframes:match?[...new Set([z.tf,match.tf])].join("+"):z.tf}}).sort((x,y)=>Math.abs(x.price-price)-Math.abs(y.price-price));};
   const supportZones=mergedZones("supports"),resistanceZones=mergedZones("resistances");
+  const patterns=[...detectPatterns(h4.rows,"4H"),...detectPatterns(h1.rows,"1H")].filter(p=>p.confidence>=60);
   const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
@@ -165,6 +189,7 @@ async function analyze(id,t){
     marketEvent:event,retestPrice:fmt(retestPrice),support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
     quoteVolume:fmt(+t.volCcy24h||0),reasons:reasonList.slice(0,6),
     supportZone:bestSupport?{price:fmt(bestSupport.price),touches:bestSupport.touches,strength:bestSupport.strength,timeframes:bestSupport.timeframes,distancePct:fmt(supportDistance)}:null,
+    patterns,
     resistanceZone:bestResistance?{price:fmt(bestResistance.price),touches:bestResistance.touches,strength:bestResistance.strength,timeframes:bestResistance.timeframes,distancePct:fmt(resistanceDistance)}:null,
     utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
     setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&riskReward>=1.5
@@ -195,6 +220,7 @@ export default async function handler(req,res){
       scanned:50,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
       strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
       results,
+      patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
       supportResistanceRadar:results.flatMap(x=>{const out=[];for(const [kind,z] of [["DESTEK",x.supportZone],["DİRENÇ",x.resistanceZone]])if(z&&Number(z.distancePct)<=2.5&&Number(z.strength)>=55)out.push({symbol:x.symbol,kind,price:x.price,zonePrice:z.price,distancePct:z.distancePct,touches:z.touches,strength:z.strength,timeframes:z.timeframes,signal:kind==="DESTEK"?"OLASI YUKARI TEPKİ":"OLASI AŞAĞI TEPKİ",confirmation:x.score>=55?"MOMENTUM TEYİDİ VAR":"TEYİT BEKLENİYOR"});return out}).sort((a,b)=>Number(a.distancePct)-Number(b.distancePct)),
       updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
       note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
