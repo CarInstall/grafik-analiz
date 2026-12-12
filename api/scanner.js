@@ -27,15 +27,15 @@ const okxCache=new Map();
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function okx(path){
   const cached=okxCache.get(path);
-  if(cached&&Date.now()-cached.time<10000)return cached.data;
+  if(cached&&Date.now()-cached.time<30000)return cached.data;
   const task=okxQueue.then(async()=>{
     const again=okxCache.get(path);
-    if(again&&Date.now()-again.time<10000)return again.data;
+    if(again&&Date.now()-again.time<30000)return again.data;
     let lastError;
     for(let attempt=0;attempt<5;attempt++){
       try{
         if(attempt>0)await sleep(700*Math.pow(2,attempt-1)+Math.floor(Math.random()*250));
-        else await sleep(140);
+        else await sleep(350);
         const r=await fetch("https://www.okx.com"+path,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(15000)});
         const body=await r.text();
         if(r.status===429||r.status===418){lastError=new Error("OKX HTTP "+r.status+" — istek sınırı; tekrar deneniyor");continue;}
@@ -371,6 +371,7 @@ async function analyze(id,t,oiMap,btcShock){
       signalTime:new Date(lastCandleTs).toISOString(),side,symbol:id.replace("-USDT-SWAP","USDT")}];
   });
     const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
+  const nearSupport=supportDistance!=null&&supportDistance<=1.2,nearResistance=resistanceDistance!=null&&resistanceDistance<=1.2;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
   const emaBull=e20>e50&&c.at(-1)>e20,emaBear=e20<e50&&c.at(-1)<e20;
@@ -395,6 +396,7 @@ async function analyze(id,t,oiMap,btcShock){
   add(qqeProxy(c)==="AL",4,"L","RSI momentum yukarı");add(qqeProxy(c)==="SAT",4,"S","RSI momentum aşağı");
   // Penalize late/chasing entries and weak liquidity.
   if(rsi>75)long-=15;if(rsi<25)short-=15;
+  if(nearResistance)long-=25;if(nearSupport)short-=25;
   const dir=long>=short?"LONG":"SHORT",raw=Math.max(long,short),other=Math.min(long,short);
   const score=Math.max(0,Math.min(100,Math.round(raw-other*0.35)));
   const aligned=dir==="LONG"?trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ"&&trend1d==="YÜKSELİŞ":trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ"&&trend1d==="DÜŞÜŞ";
@@ -443,7 +445,9 @@ async function analyze(id,t,oiMap,btcShock){
   const btcBlocked=dir==="LONG"&&btcGuard;
   const dataFresh=Date.now()-lastCandleTs<30*60*1000;
   const confirmedRetest=(dir==="LONG"?longRetest:shortRetest)&&aligned&&candleConfirmed&&volumeConfirmed&&oiConfirmed&&!btcBlocked&&dataFresh&&riskReward>=1.5;
-  const signal=score>=70&&aligned&&confirmedRetest?"GÜÇLÜ "+dir:score>=45?dir:"TAKİP";
+  const trappedRange=!st.breakoutUp&&!st.breakoutDown&&!st.retestUp&&!st.retestDown;
+  const blockedByWall=(dir==="LONG"&&nearResistance)||(dir==="SHORT"&&nearSupport);
+  const signal=score>=70&&aligned&&confirmedRetest?"GÜÇLÜ "+dir:score>=45&&!trappedRange&&!blockedByWall?dir:"TAKİP";
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
@@ -476,7 +480,7 @@ export default async function handler(req,res){
     const tickerBySymbol=new Map(tickers.map(t=>[t.instId.replace("-USDT-SWAP","USDT"),t]));
     const included=new Set(universe.map(t=>t.instId));
     for(const symbol of requested){const inst=symbol.replace(/USDT$/,"-USDT-SWAP");const t=tickerBySymbol.get(symbol);if(live.has(inst)&&t&&+t.last>0&&!included.has(inst)){universe.push(t);included.add(inst)}}
-    const batchSize=Math.max(1,Math.min(8,Number(req.query?.batchSize)||8));
+    const batchSize=Math.max(1,Math.min(3,Number(req.query?.batchSize)||3));
     const offset=Math.max(0,Math.min(universe.length,Number(req.query?.offset)||0));
     const selected=universe.slice(offset,offset+batchSize);
     const results=[],errors=[];
