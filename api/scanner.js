@@ -351,7 +351,8 @@ async function analyze(id,t,oiMap,btcShock){
   const candleConfirmed=closedCandle&&(dir==="LONG"?bullish&&st.body>=0.35:bearish&&st.body>=0.35);
   const oiConfirmed=openInterestChangePct==null||Math.abs(openInterestChangePct)>=0.15;
   const btcBlocked=dir==="LONG"&&btcGuard;
-  const confirmedRetest=(dir==="LONG"?longRetest:shortRetest)&&aligned&&candleConfirmed&&volumeConfirmed&&oiConfirmed&&!btcBlocked&&riskReward>=1.5;
+  const dataFresh=Date.now()-lastCandleTs<30*60*1000;
+  const confirmedRetest=(dir==="LONG"?longRetest:shortRetest)&&aligned&&candleConfirmed&&volumeConfirmed&&oiConfirmed&&!btcBlocked&&dataFresh&&riskReward>=1.5;
   const signal=score>=70&&aligned&&confirmedRetest?"GÜÇLÜ "+dir:score>=45?dir:"TAKİP";
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
@@ -366,7 +367,7 @@ async function analyze(id,t,oiMap,btcShock){
     patterns,
     resistanceZone:bestResistance?{price:fmt(bestResistance.price),touches:bestResistance.touches,strength:bestResistance.strength,timeframes:bestResistance.timeframes,distancePct:fmt(resistanceDistance)}:null,
     utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
-    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&confirmedRetest&&riskReward>=1.5,confirmedRetest,confirmationStatus:confirmedRetest?"4H + 1H + 1G / HACİM / KAPANIŞ / RİSK ONAYLI":"KOŞULLAR BEKLENİYOR",confidence10:Number((score/10).toFixed(1)),dataFresh:true
+    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&confirmedRetest&&riskReward>=1.5,confirmedRetest,confirmationStatus:confirmedRetest?"4H + 1H + 1G / HACİM / KAPANIŞ / RİSK ONAYLI":"KOŞULLAR BEKLENİYOR",confidence10:Number((score/10).toFixed(1)),dataFresh
   };
 }
 export default async function handler(req,res){
@@ -374,8 +375,8 @@ export default async function handler(req,res){
   if(req.method==="OPTIONS")return res.status(204).end();
   if(req.method!=="GET")return res.status(405).json({ok:false,error:"Method not allowed"});
   try{
-    const [instruments,tickers,oiRows,btc15]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP"),okx("/api/v5/public/open-interest?instType=SWAP").catch(()=>[]),candles("BTC-USDT-SWAP","15m")]);
-    const oiMap=new Map(oiRows.map(x=>[x.instId,{current:+x.oi,prev:+x.oiCcy||+x.oi}]));
+    const [instruments,tickers,btc15]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP"),candles("BTC-USDT-SWAP","15m")]);
+    const oiMap=new Map();
     const btcNow=btc15.c.at(-1),btcPrev=btc15.c.at(-3),btcShock={dropPct:btcPrev?(btcNow-btcPrev)/btcPrev*100:0};
     const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
     const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,50);
