@@ -78,24 +78,59 @@ function findSRZones(rows,price,atrValue){
 }
 
 function detectPatterns(rows,tf){
-  const start=Math.max(0,rows.length-70), r=rows.slice(start), n=r.length;
-  const highs=[],lows=[];
+  const start=Math.max(0,rows.length-100),r=rows.slice(start),n=r.length;
+  const highs=[],lows=[],out=[],last=+rows.at(-1)[4],atr=ATR(rows)||last*.01;
   for(let i=2;i<n-2;i++){
     const h=+r[i][2],l=+r[i][3];
     if(h>=+r[i-1][2]&&h>=+r[i-2][2]&&h>=+r[i+1][2]&&h>=+r[i+2][2])highs.push({i:i+start,p:h});
     if(l<=+r[i-1][3]&&l<=+r[i-2][3]&&l<=+r[i+1][3]&&l<=+r[i+2][3])lows.push({i:i+start,p:l});
   }
-  const out=[],last=+rows.at(-1)[4],atr=ATR(rows)||last*.01;
   const add=(name,direction,confidence,pts,detail,trigger)=>out.push({name,direction,confidence,timeframe:tf,points:pts,detail,trigger:fmt(trigger),price:fmt(last)});
-  const near=(a,b)=>Math.abs(a.p-b.p)<=Math.max(atr*.8,last*.006);
-  if(highs.length>=2){const a=highs.at(-2),b=highs.at(-1);if(near(a,b)&&b.i-a.i>=5&&b.i>=n+start-28){const mid=lows.filter(x=>x.i>a.i&&x.i<b.i).sort((x,y)=>y.p-x.p)[0];if(mid)add("Çift Tepe","AŞAĞI",72,[{i:a.i,p:a.p,label:"Tepe 1"},{i:mid.i,p:mid.p,label:"Boyun"},{i:b.i,p:b.p,label:"Tepe 2"}],"İki benzer tepe oluştu. Boyun çizgisi aşağı kırılmadan formasyon onaylanmaz.",mid.p)}}
-  if(lows.length>=2){const a=lows.at(-2),b=lows.at(-1);if(near(a,b)&&b.i-a.i>=5&&b.i>=n+start-28){const mid=highs.filter(x=>x.i>a.i&&x.i<b.i).sort((x,y)=>x.p-y.p)[0];if(mid)add("Çift Dip","YUKARI",72,[{i:a.i,p:a.p,label:"Dip 1"},{i:mid.i,p:mid.p,label:"Boyun"},{i:b.i,p:b.p,label:"Dip 2"}],"İki benzer dip oluştu. Boyun çizgisi yukarı kırılmadan formasyon onaylanmaz.",mid.p)}}
-  const recentH=highs.slice(-3),recentL=lows.slice(-3);
-  if(recentH.length>=2&&recentL.length>=2){
-    const hs=recentH.at(-1).p-recentH[0].p,ls=recentL.at(-1).p-recentL[0].p;
-    if(Math.abs(hs)<atr*1.5&&ls>atr*1.5)add("Yükselen Üçgen","YUKARI",68,[{i:recentL[0].i,p:recentL[0].p,label:"Yükselen dip"},{i:recentH.at(-1).i,p:recentH.at(-1).p,label:"Yatay direnç"}],"Yatay direnç ve yükselen dipler. Yukarı kırılım ve hacim teyidi beklenir.",recentH.at(-1).p);
-    else if(Math.abs(ls)<atr*1.5&&hs< -atr*1.5)add("Alçalan Üçgen","AŞAĞI",68,[{i:recentH[0].i,p:recentH[0].p,label:"Alçalan tepe"},{i:recentL.at(-1).i,p:recentL.at(-1).p,label:"Yatay destek"}],"Yatay destek ve alçalan tepeler. Aşağı kırılım teyidi beklenir.",recentL.at(-1).p);
-    else if(hs< -atr&&ls>atr)add("Simetrik Üçgen","KIRILIM BEKLENİYOR",64,[{i:recentH[0].i,p:recentH[0].p,label:"Alçalan üst çizgi"},{i:recentH.at(-1).i,p:recentH.at(-1).p,label:"Üst çizgi"},{i:recentL[0].i,p:recentL[0].p,label:"Yükselen alt çizgi"},{i:recentL.at(-1).i,p:recentL.at(-1).p,label:"Alt çizgi"}],"Daralan fiyat aralığı. Yön, gerçek kırılım gerçekleşmeden belli değildir.",last);
+  const near=(a,b,k=.9)=>Math.abs(a.p-b.p)<=Math.max(atr*k,last*.007);
+  const top3=highs.slice(-3),bot3=lows.slice(-3);
+  // Double / triple tops and bottoms.
+  if(top3.length>=2){const q=top3.slice(-2),neck=lows.filter(x=>x.i>q[0].i&&x.i<q[1].i).sort((x,y)=>y.p-x.p)[0];if(near(q[0],q[1])&&q[1].i>=start+n-35&&neck)add("Çift Tepe","AŞAĞI",74,[{...q[0],label:"Tepe 1"},{...neck,label:"Boyun"},{...q[1],label:"Tepe 2"}],"Benzer iki tepe. Boyun çizgisi aşağı kırılırsa düşüş senaryosu güçlenir.",neck.p)}
+  if(top3.length>=3){const q=top3.slice(-3),neck=lows.filter(x=>x.i>q[0].i&&x.i<q[2].i).sort((x,y)=>y.p-x.p)[0];if(near(q[0],q[1],1.2)&&near(q[1],q[2],1.2)&&neck)add("Üçlü Tepe","AŞAĞI",78,[{...q[0],label:"Tepe 1"},{...q[1],label:"Tepe 2"},{...q[2],label:"Tepe 3"},{...neck,label:"Boyun"}],"Üç kez test edilen direnç. Boyun aşağı kırılmadan teyit yok.",neck.p)}
+  if(bot3.length>=2){const q=bot3.slice(-2),neck=highs.filter(x=>x.i>q[0].i&&x.i<q[1].i).sort((x,y)=>x.p-y.p)[0];if(near(q[0],q[1])&&q[1].i>=start+n-35&&neck)add("Çift Dip","YUKARI",74,[{...q[0],label:"Dip 1"},{...neck,label:"Boyun"},{...q[1],label:"Dip 2"}],"Benzer iki dip. Boyun çizgisi yukarı kırılırsa yükseliş senaryosu güçlenir.",neck.p)}
+  if(bot3.length>=3){const q=bot3.slice(-3),neck=highs.filter(x=>x.i>q[0].i&&x.i<q[2].i).sort((x,y)=>x.p-y.p)[0];if(near(q[0],q[1],1.2)&&near(q[1],q[2],1.2)&&neck)add("Üçlü Dip","YUKARI",78,[{...q[0],label:"Dip 1"},{...q[1],label:"Dip 2"},{...q[2],label:"Dip 3"},{...neck,label:"Boyun"}],"Üç kez test edilen destek. Boyun yukarı kırılmadan teyit yok.",neck.p)}
+  // Head and shoulders / inverse head and shoulders.
+  if(top3.length>=3){const q=top3.slice(-3),neckL=lows.filter(x=>x.i>q[0].i&&x.i<q[1].i).sort((x,y)=>y.p-x.p)[0],neckR=lows.filter(x=>x.i>q[1].i&&x.i<q[2].i).sort((x,y)=>y.p-x.p)[0];if(neckL&&neckR&&q[1].p>q[0].p+atr*.5&&q[1].p>q[2].p+atr*.5&&Math.abs(q[0].p-q[2].p)<atr*2)add("Omuz-Baş-Omuz","AŞAĞI",80,[{...q[0],label:"Sol omuz"},{...neckL,label:"Boyun"},{...q[1],label:"Baş"},{...neckR,label:"Boyun"},{...q[2],label:"Sağ omuz"}],"Baş iki omuzdan yüksek. Boyun çizgisinin aşağı kırılması beklenir.",(neckL.p+neckR.p)/2)}
+  if(bot3.length>=3){const q=bot3.slice(-3),neckL=highs.filter(x=>x.i>q[0].i&&x.i<q[1].i).sort((x,y)=>x.p-y.p)[0],neckR=highs.filter(x=>x.i>q[1].i&&x.i<q[2].i).sort((x,y)=>x.p-y.p)[0];if(neckL&&neckR&&q[1].p<q[0].p-atr*.5&&q[1].p<q[2].p-atr*.5&&Math.abs(q[0].p-q[2].p)<atr*2)add("Ters Omuz-Baş-Omuz","YUKARI",80,[{...q[0],label:"Sol omuz"},{...neckL,label:"Boyun"},{...q[1],label:"Baş"},{...neckR,label:"Boyun"},{...q[2],label:"Sağ omuz"}],"Orta dip daha derin. Boyun çizgisinin yukarı kırılması beklenir.",(neckL.p+neckR.p)/2)}
+  // Triangle, wedge and channel from recent pivot slopes.
+  const H=highs.slice(-4),L=lows.slice(-4);
+  if(H.length>=2&&L.length>=2){
+    const hs=(H.at(-1).p-H[0].p)/Math.max(1,H.at(-1).i-H[0].i),ls=(L.at(-1).p-L[0].p)/Math.max(1,L.at(-1).i-L[0].i);
+    const flatH=Math.abs(H.at(-1).p-H[0].p)<atr*1.8,flatL=Math.abs(L.at(-1).p-L[0].p)<atr*1.8;
+    if(flatH&&ls>0)add("Yükselen Üçgen","YUKARI",70,[{...L[0],label:"Yükselen dip"},{...H[0],label:"Direnç"},{...L.at(-1),label:"Son dip"},{...H.at(-1),label:"Direnç"}],"Yatay direnç ve yükselen dipler. Yukarı kırılım/hacim teyidi gerekir.",H.at(-1).p);
+    else if(flatL&&hs<0)add("Alçalan Üçgen","AŞAĞI",70,[{...H[0],label:"Alçalan tepe"},{...L[0],label:"Destek"},{...H.at(-1),label:"Son tepe"},{...L.at(-1),label:"Destek"}],"Yatay destek ve alçalan tepeler. Aşağı kırılım teyidi gerekir.",L.at(-1).p);
+    else if(hs<0&&ls>0&&Math.abs(hs-ls)>0)add("Simetrik Üçgen","KIRILIM BEKLENİYOR",67,[{...H[0],label:"Üst çizgi başlangıç"},{...H.at(-1),label:"Üst çizgi"},{...L[0],label:"Alt çizgi başlangıç"},{...L.at(-1),label:"Alt çizgi"}],"Alçalan tepeler ve yükselen dipler. Yön, kırılım olmadan belirlenemez.",last);
+    else if(hs>0&&ls>0&&Math.abs(hs-ls)<Math.max(Math.abs(hs),Math.abs(ls))*.45)add("Yükselen Takoz","AŞAĞI",65,[{...L[0],label:"Alt çizgi"},{...L.at(-1),label:"Alt çizgi"},{...H[0],label:"Üst çizgi"},{...H.at(-1),label:"Üst çizgi"}],"Yukarı eğimli ve daralan yapı. Aşağı kırılımda düşüş riski artar.",L.at(-1).p);
+    else if(hs<0&&ls<0&&Math.abs(hs-ls)<Math.max(Math.abs(hs),Math.abs(ls))*.45)add("Alçalan Takoz","YUKARI",65,[{...H[0],label:"Üst çizgi"},{...H.at(-1),label:"Üst çizgi"},{...L[0],label:"Alt çizgi"},{...L.at(-1),label:"Alt çizgi"}],"Aşağı eğimli ve daralan yapı. Yukarı kırılımda yükseliş riski artar.",H.at(-1).p);
+    else if(hs>0&&ls>0)add("Yükselen Kanal","YUKARI EĞİMLİ KANAL",62,[{...L[0],label:"Alt kanal"},{...L.at(-1),label:"Alt kanal"},{...H[0],label:"Üst kanal"},{...H.at(-1),label:"Üst kanal"}],"Paralel yükselen salınımlar; kanal dışı kırılım yönü değiştirebilir.",last);
+    else if(hs<0&&ls<0)add("Alçalan Kanal","AŞAĞI EĞİMLİ KANAL",62,[{...H[0],label:"Üst kanal"},{...H.at(-1),label:"Üst kanal"},{...L[0],label:"Alt kanal"},{...L.at(-1),label:"Alt kanal"}],"Paralel alçalan salınımlar; kanal dışı kırılım yönü değiştirebilir.",last);
+  }
+  // Rectangle / trading range.
+  const tail=r.slice(-30),rangeHi=Math.max(...tail.map(x=>+x[2])),rangeLo=Math.min(...tail.map(x=>+x[3]));
+  const hTouches=tail.filter(x=>Math.abs(+x[2]-rangeHi)<atr*.45).length,lTouches=tail.filter(x=>Math.abs(+x[3]-rangeLo)<atr*.45).length;
+  if(hTouches>=2&&lTouches>=2&&rangeHi-rangeLo>atr*3)add("Dikdörtgen / Yatay Kanal","KIRILIM BEKLENİYOR",63,[{i:rows.length-30,p:rangeHi,label:"Direnç başlangıç"},{i:rows.length-1,p:rangeHi,label:"Yatay direnç"},{i:rows.length-30,p:rangeLo,label:"Destek başlangıç"},{i:rows.length-1,p:rangeLo,label:"Yatay destek"}],"Yatay destek-direnç aralığı. Yönlü işlem için sınır kırılımı beklenir.",last);
+  // Flag / pennant: strong impulse followed by compact pullback/consolidation.
+  const impulse=r.slice(-30,-12),consol=r.slice(-12),impStart=+impulse[0][4],impEnd=+impulse.at(-1)[4],move=(impEnd-impStart)/Math.max(1e-9,impStart);
+  const chHi=Math.max(...consol.map(x=>+x[2])),chLo=Math.min(...consol.map(x=>+x[3]));
+  const consWidth=(chHi-chLo)/Math.max(1e-9,impEnd);
+  if(Math.abs(move)>.055&&consWidth<Math.abs(move)*.75){
+    const bull=move>0,hh=Math.max(...impulse.map(x=>+x[2])),ll=Math.min(...impulse.map(x=>+x[3]));
+    add(bull?"Boğa Bayrağı / Flama":"Ayı Bayrağı / Flama",bull?"YUKARI":"AŞAĞI",66,[{i:start+18,p:bull?ll:hh,label:"Direk başlangıcı"},{i:start+29,p:impEnd,label:"Direk ucu"},{i:rows.length-12,p:chHi,label:"Konsolidasyon üstü"},{i:rows.length-1,p:chLo,label:"Konsolidasyon altı"}],"Güçlü impuls sonrası dar konsolidasyon. Önceki trend yönünde kırılım beklenir.",bull?chHi:chLo);
+  }
+  // Cup and handle / rounding base approximations using a broad U-shaped sequence.
+  const cup=r.slice(-60,-8),handle=r.slice(-8),third=Math.floor(cup.length/3);
+  if(cup.length>=36){
+    const leftMax=Math.max(...cup.slice(0,third).map(x=>+x[2])),bottom=Math.min(...cup.slice(third,2*third).map(x=>+x[3])),rightMax=Math.max(...cup.slice(2*third).map(x=>+x[2]));
+    const rim=(leftMax+rightMax)/2,depth=(rim-bottom)/Math.max(1e-9,rim);
+    if(Math.abs(leftMax-rightMax)/rim<.035&&depth>.025&&depth<.25&&handle.length&&Math.max(...handle.map(x=>+x[2]))<rim*1.015&&Math.min(...handle.map(x=>+x[3]))>bottom){
+      add("Fincan-Kulp","YUKARI",64,[{i:start+10,p:leftMax,label:"Fincan solu"},{i:start+10+third,p:bottom,label:"Fincan dibi"},{i:start+10+2*third,p:rightMax,label:"Fincan sağı"},{i:rows.length-1,p:+rows.at(-1)[4],label:"Kulp"}],"Yuvarlak taban ve sığ geri çekilme benzeri yapı. Fincan ağzı üstü kapanışla teyit aranır.",rim);
+    } else if(depth>.025&&depth<.22&&Math.abs(leftMax-rightMax)/rim<.06){
+      add("Yuvarlak Dip / Kase","YUKARI",61,[{i:start+10,p:leftMax,label:"Sol kenar"},{i:start+10+third,p:bottom,label:"Taban"},{i:start+10+2*third,p:rightMax,label:"Sağ kenar"}],"Geniş U biçimli taban adayı. Boyun/direnç aşılmadan teyit sayılmaz.",rim);
+    }
   }
   return out.filter(x=>x.points.length>=2);
 }
