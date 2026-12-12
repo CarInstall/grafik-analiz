@@ -55,6 +55,27 @@ function qqeProxy(c){
   if(a==null||prev==null)return "VERİ YOK";
   return a>prev&&a>50?"AL":a<prev&&a<50?"SAT":"NÖTR";
 }
+function findSRZones(rows,price,atrValue){
+  const highs=[],lows=[];
+  for(let i=2;i<rows.length-2;i++){
+    const h=+rows[i][2],l=+rows[i][3];
+    if(h>=+rows[i-1][2]&&h>=+rows[i-2][2]&&h>=+rows[i+1][2]&&h>=+rows[i+2][2])highs.push({p:h,i});
+    if(l<=+rows[i-1][3]&&l<=+rows[i-2][3]&&l<=+rows[i+1][3]&&l<=+rows[i+2][3])lows.push({p:l,i});
+  }
+  const tolerance=Math.max((atrValue||price*.004)*.35,price*.0015);
+  const cluster=(items,type)=>{
+    const groups=[];
+    for(const item of items){
+      let g=groups.find(z=>Math.abs(z.center-item.p)<=tolerance);
+      if(!g){g={prices:[],indices:[],center:item.p};groups.push(g)}
+      g.prices.push(item.p);g.indices.push(item.i);g.center=g.prices.reduce((a,b)=>a+b,0)/g.prices.length;
+    }
+    return groups.map(g=>({type,price:g.center,touches:g.prices.length,lastTouch:g.indices.at(-1),strength:Math.min(100,35+g.prices.length*13+Math.max(0,g.indices.at(-1)/rows.length)*20)}))
+      .filter(z=>z.touches>=2&&(type==="DESTEK"?z.price<price:z.price>price))
+      .sort((a,b)=>Math.abs(a.price-price)-Math.abs(b.price-price));
+  };
+  return {supports:cluster(lows,"DESTEK"),resistances:cluster(highs,"DİRENÇ")};
+}
 async function analyze(id,t){
   const [h4,h1,m15]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m")]);
   const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
@@ -62,6 +83,11 @@ async function analyze(id,t){
   const trend4=h4.c.at(-1)>e4&&e4>e4slow?"YÜKSELİŞ":h4.c.at(-1)<e4&&e4<e4slow?"DÜŞÜŞ":"KARMA";
   const trend1=h1.c.at(-1)>e1&&e1>e1slow?"YÜKSELİŞ":h1.c.at(-1)<e1&&e1<e1slow?"DÜŞÜŞ":"KARMA";
   const st=structure(m15.rows),rsi=RSI(c),atr=ATR(m15.rows),macd=MACD(c),adxVal=adx(m15.rows);
+  const sr4=findSRZones(h4.rows,price,ATR(h4.rows)),sr1=findSRZones(h1.rows,price,ATR(h1.rows));
+  const mergedZones=(kind)=>{const a=sr4[kind],b=sr1[kind],all=[...a.map(z=>({...z,tf:"4H"})),...b.map(z=>({...z,tf:"1H"}))];return all.map(z=>{const match=all.find(q=>q!==z&&Math.abs(q.price-z.price)<=Math.max(atr||price*.003,price*.001)*.45);return {...z,strength:Math.min(100,z.strength+(match?20:0)),timeframes:match?[...new Set([z.tf,match.tf])].join("+"):z.tf}}).sort((x,y)=>Math.abs(x.price-price)-Math.abs(y.price-price));};
+  const supportZones=mergedZones("supports"),resistanceZones=mergedZones("resistances");
+  const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
+  const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
   const emaBull=e20>e50&&c.at(-1)>e20,emaBear=e20<e50&&c.at(-1)<e20;
@@ -138,6 +164,8 @@ async function analyze(id,t){
     structure:dir==="LONG"?(st.breakoutUp?"BOS ↑":st.retestUp?"RETEST ↑":"YATAY"):(st.breakoutDown?"BOS ↓":st.retestDown?"RETEST ↓":"YATAY"),
     marketEvent:event,retestPrice:fmt(retestPrice),support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
     quoteVolume:fmt(+t.volCcy24h||0),reasons:reasonList.slice(0,6),
+    supportZone:bestSupport?{price:fmt(bestSupport.price),touches:bestSupport.touches,strength:bestSupport.strength,timeframes:bestSupport.timeframes,distancePct:fmt(supportDistance)}:null,
+    resistanceZone:bestResistance?{price:fmt(bestResistance.price),touches:bestResistance.touches,strength:bestResistance.strength,timeframes:bestResistance.timeframes,distancePct:fmt(resistanceDistance)}:null,
     utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
     setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&riskReward>=1.5
   };
@@ -166,7 +194,9 @@ export default async function handler(req,res){
       ok:results.length>0,source:"OKX USDT Linear Perpetual",exchange:"OKX",
       scanned:50,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
       strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
-      results,updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
+      results,
+      supportResistanceRadar:results.flatMap(x=>{const out=[];for(const [kind,z] of [["DESTEK",x.supportZone],["DİRENÇ",x.resistanceZone]])if(z&&Number(z.distancePct)<=2.5&&Number(z.strength)>=55)out.push({symbol:x.symbol,kind,price:x.price,zonePrice:z.price,distancePct:z.distancePct,touches:z.touches,strength:z.strength,timeframes:z.timeframes,signal:kind==="DESTEK"?"OLASI YUKARI TEPKİ":"OLASI AŞAĞI TEPKİ",confirmation:x.score>=55?"MOMENTUM TEYİDİ VAR":"TEYİT BEKLENİYOR"});return out}).sort((a,b)=>Number(a.distancePct)-Number(b.distancePct)),
+      updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
       note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
     });
   }catch(e){return res.status(502).json({ok:false,source:"OKX public market API",error:e.message||"OKX bağlantı hatası"});}
