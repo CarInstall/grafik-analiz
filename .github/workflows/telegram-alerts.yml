@@ -1,4 +1,4 @@
-name: OKX Telegram Confirmed Retest Alerts
+name: OKX Telegram Candidate and Confirmed Alerts
 
 on:
   schedule:
@@ -25,11 +25,12 @@ jobs:
           restore-keys: |
             okx-alert-state-
 
-      - name: Scan OKX and send new confirmed signals
+      - name: Scan OKX and send candidate or confirmed signals
         env:
           SCANNER_URL: ${{ secrets.SCANNER_URL }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
           test -n "$SCANNER_URL" || { echo "Missing SCANNER_URL secret"; exit 1; }
@@ -44,22 +45,65 @@ jobs:
           try{sent=JSON.parse(fs.readFileSync(statePath,'utf8'))}catch{}
           const data=JSON.parse(fs.readFileSync('/tmp/scan.json','utf8'));
           if(!data.ok)throw new Error(data.error||'Scanner returned no data');
-          const now=Date.now(),cutoff=now-24*60*60*1000;
-          for(const [k,t] of Object.entries(sent))if(!Number.isFinite(t)||t<cutoff)delete sent[k];
-          const candidates=(data.results||[]).filter(x=>x.setupValid===true&&x.confirmedRetest===true&&
-            Number(x.entry)>0&&Number(x.stopLoss)>0&&Number(x.tp1)>0);
-          const fresh=[];
-          for(const x of candidates){
-            const key=[x.symbol,x.side,Number(x.entry).toPrecision(10)].join('|');
-            if(!sent[key]){fresh.push(x);sent[key]=now;}
-          }
+          const now=Date.now();
+          for(const [k,t] of Object.entries(sent))if(!Number.isFinite(t)||t<now-48*60*60*1000)delete sent[k];
+
+          const valid=x=>Number(x.entry)>0&&Number(x.stopLoss)>0&&Number(x.tp1)>0&&Number(x.tp2)>0&&Number(x.tp3)>0;
+          const confirmed=(data.results||[]).filter(x=>x.setupValid===true&&x.confirmedRetest===true&&valid(x));
+          const candidates=(data.results||[]).filter(x=>{
+            if(!valid(x)||x.setupValid===true||Number(x.score)<65)return false;
+            const reversal=(x.patterns||[]).some(p=>p.setupType==='EXTREME_REVERSAL'&&Number(p.confidence)>=60&&
+              ((x.side==='LONG'&&p.direction==='YUKARI')||(x.side==='SHORT'&&p.direction==='AŞAĞI')));
+            const trendAligned=x.side==='LONG'?(x.trend4h==='YÜKSELİŞ'&&x.trend1h==='YÜKSELİŞ'):
+              (x.trend4h==='DÜŞÜŞ'&&x.trend1h==='DÜŞÜŞ');
+            return trendAligned||reversal;
+          });
           const fmt=v=>Number(v).toPrecision(8).replace(/0+$/,'').replace(/\\.$/,'');
+          async function send(msg){
+            const r=await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{
+              method:'POST',headers:{'content-type':'application/json'},
+              body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg,disable_web_page_preview:true})
+            });
+            const j=await r.json();
+            if(!r.ok||!j.ok)throw new Error('Telegram sendMessage failed: '+JSON.stringify(j));
+          }
+          function key(x,tier){return [x.symbol,x.side,tier].join('|')}
+          function freshFor(list,tier,ttl){
+            return list.filter(x=>{
+              const k=key(x,tier),last=Number(sent[k]||0);
+              if(last&&now-last<ttl)return false;
+              sent[k]=now;return true;
+            });
+          }
+          const newConfirmed=freshFor(confirmed,'CONFIRMED',24*60*60*1000);
+          const newCandidates=freshFor(candidates,'CANDIDATE',2*60*60*1000);
           (async()=>{
-            for(const x of fresh){
-              const side=x.side==='LONG'?'LONG 🟢':'SHORT 🔴';
+            // A manual run sends a one-time diagnostic message so Telegram delivery can be verified.
+            if(process.env.GITHUB_EVENT_NAME==='workflow_dispatch'){
+              await send('✅ OKX Telegram bağlantı testi başarılı.\\nTarama: '+data.analyzed+' coin\\nGüçlü aday: '+candidates.length+'\\nKesinleşmiş retest: '+confirmed.length+'\\nYeni aday bildirimi: '+newCandidates.length+'\\nYeni kesin sinyal: '+newConfirmed.length);
+              console.log('Telegram diagnostic message sent.');
+            }
+            for(const x of newCandidates){
+              const p=(x.patterns||[]).find(q=>q.setupType==='EXTREME_REVERSAL'&&Number(q.confidence)>=60);
+              const msg=[
+                '⚠️ OKX GÜÇLÜ SİNYAL ADAYI · HENÜZ KESİN DEĞİL',
+                x.symbol+' · '+(x.side==='LONG'?'LONG 🟢':'SHORT 🔴'),
+                'Skor: '+x.score+'/100',
+                p?'Dönüş adayı: '+p.name+' ('+p.confidence+'/100)':'4H + 1H trend uyumu',
+                'Giriş bölgesi: '+fmt(x.entry),
+                'Stop: '+fmt(x.stopLoss),
+                'TP1: '+fmt(x.tp1)+' | TP2: '+fmt(x.tp2)+' | TP3: '+fmt(x.tp3),
+                '4H: '+x.trend4h+' | 1H: '+x.trend1h,
+                'Durum: '+(x.confirmationStatus||'Onay bekleniyor'),
+                'Bu bildirim adaydır; kırılım/retest teyidi olmadan kesin sinyal değildir.'
+              ].join('\\n');
+              await send(msg);
+              console.log('Sent candidate:',x.symbol,x.side);
+            }
+            for(const x of newConfirmed){
               const msg=[
                 '🚨 OKX KIRILIM + RETEST ONAYI',
-                x.symbol+' · '+side,
+                x.symbol+' · '+(x.side==='LONG'?'LONG 🟢':'SHORT 🔴'),
                 'Güven skoru: '+x.score+'/100',
                 'Giriş: '+fmt(x.entry),
                 'Stop: '+fmt(x.stopLoss),
@@ -70,15 +114,11 @@ jobs:
                 'Onay: '+x.confirmationStatus,
                 'Bu bir otomatik emir değildir; işlem öncesi seviyeleri kontrol et.'
               ].join('\\n');
-              const r=await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{
-                method:'POST',headers:{'content-type':'application/json'},
-                body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg,disable_web_page_preview:true})
-              });
-              const j=await r.json();
-              if(!r.ok||!j.ok)throw new Error('Telegram sendMessage failed: '+JSON.stringify(j));
-              console.log('Sent alert:',x.symbol,x.side);
+              await send(msg);
+              console.log('Sent confirmed alert:',x.symbol,x.side);
             }
             fs.writeFileSync(statePath,JSON.stringify(sent,null,2));
-            console.log('Analyzed:',data.analyzed,'confirmed:',candidates.length,'new alerts:',fresh.length);
+            console.log('Analyzed:',data.analyzed,'candidates:',candidates.length,'confirmed:',confirmed.length,
+              'new candidate alerts:',newCandidates.length,'new confirmed alerts:',newConfirmed.length);
           })().catch(e=>{console.error(e);process.exit(1)});
           NODE
