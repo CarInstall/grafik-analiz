@@ -21,22 +21,29 @@ const MACD=v=>{
   const sig=EMA(line,9),cur=line.at(-1);return sig==null?null:{line:cur,signal:sig,histogram:cur-sig,prev:line.at(-2)};
 };
 const fmt=v=>v==null||!Number.isFinite(v)?null:Number(v.toPrecision(9));
-// OKX public API throttle: serialize requests, cache briefly and retry rate limits.
-let okxQueue=Promise.resolve();
+// OKX public API: bounded concurrency + short cache. Avoid serializing every symbol.
 const okxCache=new Map();
 const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+let activeRequests=0;
+const requestWaiters=[];
+async function acquireRequest(){
+  if(activeRequests<8){activeRequests++;return;}
+  await new Promise(resolve=>requestWaiters.push(resolve));
+  activeRequests++;
+}
+function releaseRequest(){activeRequests--;const next=requestWaiters.shift();if(next)next();}
 async function okx(path){
   const cached=okxCache.get(path);
   if(cached&&Date.now()-cached.time<30000)return cached.data;
-  const task=okxQueue.then(async()=>{
+  await acquireRequest();
+  try{
     const again=okxCache.get(path);
     if(again&&Date.now()-again.time<30000)return again.data;
     let lastError;
-    for(let attempt=0;attempt<5;attempt++){
+    for(let attempt=0;attempt<3;attempt++){
       try{
-        if(attempt>0)await sleep(700*Math.pow(2,attempt-1)+Math.floor(Math.random()*250));
-        else await sleep(350);
-        const r=await fetch("https://www.okx.com"+path,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+        if(attempt>0)await sleep(350*Math.pow(2,attempt-1)+Math.floor(Math.random()*150));
+        const r=await fetch("https://www.okx.com"+path,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(12000)});
         const body=await r.text();
         if(r.status===429||r.status===418){lastError=new Error("OKX HTTP "+r.status+" — istek sınırı; tekrar deneniyor");continue;}
         if(!r.ok)throw new Error("OKX HTTP "+r.status+" "+path.split("?")[0]);
@@ -47,9 +54,7 @@ async function okx(path){
       }catch(e){lastError=e;if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;}
     }
     throw lastError||new Error("OKX isteği başarısız");
-  });
-  okxQueue=task.catch(()=>{});
-  return task;
+  }finally{releaseRequest();}
 }
 async function candles(id,bar){
   const rows=await okx("/api/v5/market/candles?instId="+encodeURIComponent(id)+"&bar="+bar+"&limit=300");
@@ -480,13 +485,13 @@ export default async function handler(req,res){
     const tickerBySymbol=new Map(tickers.map(t=>[t.instId.replace("-USDT-SWAP","USDT"),t]));
     const included=new Set(universe.map(t=>t.instId));
     for(const symbol of requested){const inst=symbol.replace(/USDT$/,"-USDT-SWAP");const t=tickerBySymbol.get(symbol);if(live.has(inst)&&t&&+t.last>0&&!included.has(inst)){universe.push(t);included.add(inst)}}
-    const batchSize=Math.max(1,Math.min(3,Number(req.query?.batchSize)||3));
+    const batchSize=Math.max(1,Math.min(10,Number(req.query?.batchSize)||10));
     const offset=Math.max(0,Math.min(universe.length,Number(req.query?.offset)||0));
     const selected=universe.slice(offset,offset+batchSize);
     const results=[],errors=[];
     // Small bounded batches avoid serverless timeouts and OKX rate-limit bursts.
-    for(let i=0;i<selected.length;i+=4){
-      const batch=await Promise.all(selected.slice(i,i+4).map(async t=>{try{return await analyze(t.instId,t,oiMap,btcShock)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
+    for(let i=0;i<selected.length;i+=8){
+      const batch=await Promise.all(selected.slice(i,i+8).map(async t=>{try{return await analyze(t.instId,t,oiMap,btcShock)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
       results.push(...batch.filter(Boolean));
     }
     results.sort((a,b)=>b.score-a.score);
