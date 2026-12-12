@@ -64,14 +64,7 @@ let activeSetups=(()=>{try{
  }catch{return []}})();
 function saveActive(){localStorage.setItem(ACTIVE_KEY,JSON.stringify(activeSetups))}
 function fmtPrice(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";return Number(v).toLocaleString("en-US",{maximumFractionDigits:8});}
-function renderStrong(){
- const body=document.getElementById("strongRows");body.replaceChildren();
- if(!activeSetups.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.textContent="Henüz güçlü sinyal yok.";tr.appendChild(td);body.appendChild(tr);return}
- activeSetups.sort((a,b)=>b.createdAt-a.createdAt).forEach(x=>{
-  const tr=document.createElement("tr"),vals=[x.symbol,x.direction,fmtPrice(x.lastPrice),fmtPrice(x.entry),fmtPrice(x.retestPrice),fmtPrice(x.stopLoss),fmtPrice(x.tp1),x.status||"AKTİF"];
-  vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const b=document.createElement("span");b.className="pill "+(x.side==="LONG"?"pill-long":"pill-short");b.textContent=v;td.appendChild(b)}else td.textContent=v;tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Gerçek OKX grafiğini aç";tr.addEventListener("click",()=>openCoinChart(x));body.appendChild(tr);
- });
-}
+function renderStrong(){}
 function endedByStop(x,price){return Number.isFinite(price)&&Number.isFinite(Number(x.stopLoss))&&(x.side==="LONG"?price<=Number(x.stopLoss):price>=Number(x.stopLoss))}
 
 function renderPatternRadar(items,results){
@@ -98,8 +91,7 @@ function renderSRRadar(items,results){
 }
 function renderScanner(results){
  const rows=document.getElementById("scanRows");rows.replaceChildren();
- const activeSymbols=new Set(activeSetups.map(x=>x.symbol));
- const visible=(results||[]).filter(x=>!activeSymbols.has(x.symbol));
+ const visible=(results||[]);
  visible.forEach(x=>{
   const tr=document.createElement("tr");const vals=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(Number(x.volumeRatio)||0).toFixed(2)+"x",(x.trend4h||"—")+" / "+(x.trend1h||"—")+" / "+(x.trend1d||"—"),x.volumeConfirmed?"ONAYLI":"ZAYIF",x.openInterestChangePct==null?"—":Number(x.openInterestChangePct).toFixed(2)+"%",x.fundingRate==null?"—":(Number(x.fundingRate)*100).toFixed(4)+"%",x.btcGuard?"DURDUR":"NORMAL",(x.structure||"—")+" · "+(x.marketEvent||""),fmtPrice(x.entry),fmtPrice(x.stopLoss),fmtPrice(x.tp1),fmtPrice(x.tp2),fmtPrice(x.tp3)];
   vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const b=document.createElement("span");b.className="pill "+(String(v).includes("LONG")?"pill-long":String(v).includes("SHORT")?"pill-short":"pill-watch");b.textContent=v;td.appendChild(b)}else td.textContent=v;tr.appendChild(td)});
