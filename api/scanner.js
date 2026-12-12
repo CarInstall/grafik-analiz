@@ -28,7 +28,7 @@ async function okx(path){
   if(j.code!=="0")throw new Error("OKX "+j.code+": "+j.msg);return j.data;
 }
 async function candles(id,bar){
-  const rows=await okx("/api/v5/market/candles?instId="+encodeURIComponent(id)+"&bar="+bar+"&limit=120");
+  const rows=await okx("/api/v5/market/candles?instId="+encodeURIComponent(id)+"&bar="+bar+"&limit=300");
   const ordered=rows.slice().reverse().filter(x=>x[8]==="1");
   if(ordered.length<80)throw new Error("Yetersiz kapanmış mum");
   return {rows:ordered,c:ordered.map(x=>+x[4]),v:ordered.map(x=>+(x[7]||x[6]||x[5]))};
@@ -246,12 +246,17 @@ function detectMomentumTurns(rows,closes,volumes,atrValue){
  return out;
 }
 
-async function analyze(id,t){
-  const [h4,h1,m15]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m")]);
+async function analyze(id,t,oiMap,btcShock){
+  const [h4,h1,m15,d1,fundingRows]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m"),candles(id,"1D"),okx("/api/v5/public/funding-rate?instId="+encodeURIComponent(id)).catch(()=>[])]);
   const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
   const e4=EMA(h4.c,20),e4slow=EMA(h4.c,50),e1=EMA(h1.c,20),e1slow=EMA(h1.c,50);
   const trend4=h4.c.at(-1)>e4&&e4>e4slow?"YÜKSELİŞ":h4.c.at(-1)<e4&&e4<e4slow?"DÜŞÜŞ":"KARMA";
   const trend1=h1.c.at(-1)>e1&&e1>e1slow?"YÜKSELİŞ":h1.c.at(-1)<e1&&e1<e1slow?"DÜŞÜŞ":"KARMA";
+  const dEma200=EMA(d1.c,200),trend1d=dEma200==null?"VERİ YETERSİZ":d1.c.at(-1)>dEma200?"YÜKSELİŞ":d1.c.at(-1)<dEma200?"DÜŞÜŞ":"KARMA";
+  const oi=oiMap.get(id)||null,openInterestChangePct=oi&&oi.prev>0?(oi.current-oi.prev)/oi.prev*100:null;
+  const fundingRate=fundingRows?.[0]?.fundingRate==null?null:+fundingRows[0].fundingRate;
+  const btcGuard=!!btcShock&&btcShock.dropPct<=-2;
+  const lastCandle=m15.rows.at(-1),lastCandleTs=+lastCandle[0],closedCandle=lastCandle[8]==="1";
   const st=structure(m15.rows),rsi=RSI(c),atr=ATR(m15.rows),macd=MACD(c),adxVal=adx(m15.rows);
   const sr4=findSRZones(h4.rows,price,ATR(h4.rows)),sr1=findSRZones(h1.rows,price,ATR(h1.rows));
   const mergedZones=(kind)=>{const a=sr4[kind],b=sr1[kind],all=[...a.map(z=>({...z,tf:"4H"})),...b.map(z=>({...z,tf:"1H"}))];return all.map(z=>{const match=all.find(q=>q!==z&&Math.abs(q.price-z.price)<=Math.max(atr||price*.003,price*.001)*.45);return {...z,strength:Math.min(100,z.strength+(match?20:0)),timeframes:match?[...new Set([z.tf,match.tf])].join("+"):z.tf}}).sort((x,y)=>Math.abs(x.price-price)-Math.abs(y.price-price));};
@@ -281,8 +286,9 @@ async function analyze(id,t){
   const emaBull=e20>e50&&c.at(-1)>e20,emaBear=e20<e50&&c.at(-1)<e20;
   const macdBull=!!macd&&macd.histogram>0&&macd.histogram>=macd.prev;
   const macdBear=!!macd&&macd.histogram<0&&macd.histogram<=macd.prev;
-  const longBreak=st.breakoutUp&&volRatio>=1.35&&bullish;
-  const shortBreak=st.breakoutDown&&volRatio>=1.35&&bearish;
+  const volumeConfirmed=volRatio>=1.30;
+  const longBreak=st.breakoutUp&&volumeConfirmed&&bullish;
+  const shortBreak=st.breakoutDown&&volumeConfirmed&&bearish;
   const longRetest=st.retestUp&&volRatio>=0.9;
   const shortRetest=st.retestDown&&volRatio>=0.9;
   let long=0,short=0,whyLong=[],whyShort=[];
@@ -301,7 +307,7 @@ async function analyze(id,t){
   if(rsi>75)long-=15;if(rsi<25)short-=15;
   const dir=long>=short?"LONG":"SHORT",raw=Math.max(long,short),other=Math.min(long,short);
   const score=Math.max(0,Math.min(100,Math.round(raw-other*0.35)));
-  const aligned=dir==="LONG"?trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ":trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ";
+  const aligned=dir==="LONG"?trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ"&&trend1d==="YÜKSELİŞ":trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ"&&trend1d==="DÜŞÜŞ";
   const retestPrice=dir==="LONG"?st.high:st.low;
   const event=dir==="LONG"?(longBreak?"KIRILIM ↑":longRetest?"RETEST ↑":"KIRILIM BEKLENİYOR · RETEST: "+fmt(retestPrice)):(shortBreak?"KIRILIM ↓":shortRetest?"RETEST ↓":"KIRILIM BEKLENİYOR · RETEST: "+fmt(retestPrice));
   // Stop: LONG için son teyitli dip altı, SHORT için son teyitli tepe üstü.
@@ -342,22 +348,25 @@ async function analyze(id,t){
   // TP hedeflerini daima sıralı tut; pivot hedefi önceki hedefin gerisinde kalamaz.
   const rr1=Math.abs(tp1-entry)/risk, rr2=Math.abs(tp2-entry)/risk, rr3=Math.abs(tp3-entry)/risk;
   const reasonList=dir==="LONG"?whyLong:whyShort;
-  const confirmedRetest=dir==="LONG"?longRetest&&aligned&&bullish&&volRatio>=0.9&&st.body>=0.35:shortRetest&&aligned&&bearish&&volRatio>=0.9&&st.body>=0.35;
+  const candleConfirmed=closedCandle&&(dir==="LONG"?bullish&&st.body>=0.35:bearish&&st.body>=0.35);
+  const oiConfirmed=openInterestChangePct==null||Math.abs(openInterestChangePct)>=0.15;
+  const btcBlocked=dir==="LONG"&&btcGuard;
+  const confirmedRetest=(dir==="LONG"?longRetest:shortRetest)&&aligned&&candleConfirmed&&volumeConfirmed&&oiConfirmed&&!btcBlocked&&riskReward>=1.5;
   const signal=score>=70&&aligned&&confirmedRetest?"GÜÇLÜ "+dir:score>=45?dir:"TAKİP";
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
     change24h:fmt(+t.last/+t.open24h*100-100),rsi:fmt(rsi),volumeRatio:fmt(volRatio),
-    trend4h:trend4,trend1h:trend1,macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
+    trend4h:trend4,trend1h:trend1,trend1d,ema200Daily:fmt(dEma200),macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
     macdHistogram:fmt(macd?.histogram),adx:fmt(adxVal),qqe:qqeProxy(c),
     structure:dir==="LONG"?(st.breakoutUp?"BOS ↑":st.retestUp?"RETEST ↑":"YATAY"):(st.breakoutDown?"BOS ↓":st.retestDown?"RETEST ↓":"YATAY"),
     marketEvent:event,retestPrice:fmt(retestPrice),support:fmt(st.low),resistance:fmt(st.high),atr:fmt(atr),
-    quoteVolume:fmt(+t.volCcy24h||0),reasons:reasonList.slice(0,6),
+    quoteVolume:fmt(+t.volCcy24h||0),volumeConfirmed,openInterest:oi?fmt(oi.current):null,openInterestChangePct:fmt(openInterestChangePct),fundingRate:fmt(fundingRate),btcGuard,btcDropPct:btcShock?.dropPct??null,candleConfirmed,closedCandle,signalCandleTs:lastCandleTs,marketDataAt:new Date().toISOString(),cooldownBars:4,reasons:reasonList.slice(0,6),
     supportZone:bestSupport?{price:fmt(bestSupport.price),touches:bestSupport.touches,strength:bestSupport.strength,timeframes:bestSupport.timeframes,distancePct:fmt(supportDistance)}:null,
     patterns,
     resistanceZone:bestResistance?{price:fmt(bestResistance.price),touches:bestResistance.touches,strength:bestResistance.strength,timeframes:bestResistance.timeframes,distancePct:fmt(resistanceDistance)}:null,
     utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
-    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&confirmedRetest&&riskReward>=1.5,confirmedRetest,confirmationStatus:confirmedRetest?"KIRILIM + RETEST + MUM KAPANIŞI ONAYLI":"ONAY BEKLENİYOR"
+    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&confirmedRetest&&riskReward>=1.5,confirmedRetest,confirmationStatus:confirmedRetest?"4H + 1H + 1G / HACİM / KAPANIŞ / RİSK ONAYLI":"KOŞULLAR BEKLENİYOR",confidence10:Number((score/10).toFixed(1)),dataFresh:true
   };
 }
 export default async function handler(req,res){
@@ -365,7 +374,9 @@ export default async function handler(req,res){
   if(req.method==="OPTIONS")return res.status(204).end();
   if(req.method!=="GET")return res.status(405).json({ok:false,error:"Method not allowed"});
   try{
-    const [instruments,tickers]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP")]);
+    const [instruments,tickers,oiRows,btc15]=await Promise.all([okx("/api/v5/public/instruments?instType=SWAP"),okx("/api/v5/market/tickers?instType=SWAP"),okx("/api/v5/public/open-interest?instType=SWAP").catch(()=>[]),candles("BTC-USDT-SWAP","15m")]);
+    const oiMap=new Map(oiRows.map(x=>[x.instId,{current:+x.oi,prev:+x.oiCcy||+x.oi}]));
+    const btcNow=btc15.c.at(-1),btcPrev=btc15.c.at(-3),btcShock={dropPct:btcPrev?(btcNow-btcPrev)/btcPrev*100:0};
     const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
     const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,50);
     const requested=(String(req.query?.active||"").split(",").map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z0-9]{2,24}USDT$/.test(x)).slice(0,25));
@@ -375,7 +386,7 @@ export default async function handler(req,res){
     const results=[],errors=[];
     // Bounded concurrency: keeps the public OKX API from being flooded.
     for(let i=0;i<top.length;i+=10){
-      const batch=await Promise.all(top.slice(i,i+10).map(async t=>{try{return await analyze(t.instId,t)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
+      const batch=await Promise.all(top.slice(i,i+10).map(async t=>{try{return await analyze(t.instId,t,oiMap,btcShock)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
       results.push(...batch.filter(Boolean));
     }
     results.sort((a,b)=>b.score-a.score);
@@ -386,7 +397,7 @@ export default async function handler(req,res){
       strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
       results,
       patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
-      supportResistanceRadar:results.flatMap(x=>{const out=[];for(const [kind,z] of [["DESTEK",x.supportZone],["DİRENÇ",x.resistanceZone]])if(z&&Number(z.distancePct)<=2.5&&Number(z.strength)>=55)out.push({symbol:x.symbol,kind,price:x.price,zonePrice:z.price,distancePct:z.distancePct,touches:z.touches,strength:z.strength,timeframes:z.timeframes,signal:kind==="DESTEK"?"OLASI YUKARI TEPKİ":"OLASI AŞAĞI TEPKİ",confirmation:x.score>=55?"MOMENTUM TEYİDİ VAR":"TEYİT BEKLENİYOR"});return out}).sort((a,b)=>Number(a.distancePct)-Number(b.distancePct)),
+      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true},
       updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
       note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
     });
