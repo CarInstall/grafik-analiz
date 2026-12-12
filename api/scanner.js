@@ -43,12 +43,15 @@ function adx(rows,p=14){
   if(!tr)return 0;const dx=100*Math.abs(plus-minus)/(plus+minus||1);return dx;
 }
 function structure(rows){
-  const prev=rows.slice(-21,-1),last=rows.at(-1),hi=Math.max(...prev.map(x=>+x[2])),lo=Math.min(...prev.map(x=>+x[3]));
+  const base=rows.slice(-26,-6),recent=rows.slice(-6,-1),last=rows.at(-1);
+  if(base.length<10||recent.length<3)return {high:0,low:0,breakoutUp:false,breakoutDown:false,retestUp:false,retestDown:false,body:0};
+  const hi=Math.max(...base.map(x=>+x[2])),lo=Math.min(...base.map(x=>+x[3]));
   const c=+last[4],o=+last[1],h=+last[2],l=+last[3],range=h-l||1,body=Math.abs(c-o)/range;
-  const breakoutUp=c>hi,breakoutDown=c<lo;
-  const nearHigh=c>=hi*0.992&&c<=hi*1.008,nearLow=c>=lo*0.992&&c<=lo*1.008;
-  const retestUp=!breakoutUp&&nearHigh&&c>o, retestDown=!breakoutDown&&nearLow&&c<o;
-  return {high:hi,low:lo,breakoutUp,breakoutDown,retestUp,retestDown,body};
+  const brokeUp=recent.some(x=>+x[4]>hi*1.001),brokeDown=recent.some(x=>+x[4]<lo*.999);
+  const tolerance=Math.max((hi-lo)*.12,Math.abs(c)*.002);
+  const retestUp=brokeUp&&l<=hi+tolerance&&c>hi&&c>o&&body>=.35;
+  const retestDown=brokeDown&&h>=lo-tolerance&&c<lo&&c<o&&body>=.35;
+  return {high:hi,low:lo,breakoutUp:brokeUp,breakoutDown:brokeDown,retestUp,retestDown,body};
 }
 function qqeProxy(c){
   const a=RSI(c,14),prev=RSI(c.slice(0,-1),14);
@@ -292,7 +295,8 @@ async function analyze(id,t){
   // TP hedeflerini daima sıralı tut; pivot hedefi önceki hedefin gerisinde kalamaz.
   const rr1=Math.abs(tp1-entry)/risk, rr2=Math.abs(tp2-entry)/risk, rr3=Math.abs(tp3-entry)/risk;
   const reasonList=dir==="LONG"?whyLong:whyShort;
-  const signal=score>=70&&aligned?"GÜÇLÜ "+dir:score>=45?dir:"TAKİP";
+  const confirmedRetest=dir==="LONG"?longRetest&&aligned&&bullish&&volRatio>=0.9&&st.body>=0.35:shortRetest&&aligned&&bearish&&volRatio>=0.9&&st.body>=0.35;
+  const signal=score>=70&&aligned&&confirmedRetest?"GÜÇLÜ "+dir:score>=45?dir:"TAKİP";
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
@@ -306,7 +310,7 @@ async function analyze(id,t){
     patterns,
     resistanceZone:bestResistance?{price:fmt(bestResistance.price),touches:bestResistance.touches,strength:bestResistance.strength,timeframes:bestResistance.timeframes,distancePct:fmt(resistanceDistance)}:null,
     utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
-    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&riskReward>=1.5
+    setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&confirmedRetest&&riskReward>=1.5,confirmedRetest,confirmationStatus:confirmedRetest?"KIRILIM + RETEST + MUM KAPANIŞI ONAYLI":"ONAY BEKLENİYOR"
   };
 }
 export default async function handler(req,res){
