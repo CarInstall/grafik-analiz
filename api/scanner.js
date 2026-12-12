@@ -158,8 +158,10 @@ function buildSwingReversal(rows,closes,volumes,tf,atrValue,support,resistance){
  const o=+last[1],h=+last[2],l=+last[3],c=price,cr=h-l||atr;
  const upper=(h-Math.max(o,c))/cr,lower=(Math.min(o,c)-l)/cr;
  const recent=rows.slice(-12,-1),priorHigh=Math.max(...recent.map(x=>+x[2])),priorLow=Math.min(...recent.map(x=>+x[3]));
- const shortPts=(loc>=.90?25:loc>=.82?14:0)+(rsi>=67?14:rsi>=60?7:0)+(upper>=.38&&c<o?18:0)+(vr>=1.3?10:0)+(rsi!=null&&prevRsi!=null&&rsi<prevRsi-2?10:0)+(c<priorLow?18:0);
- const longPts=(loc<=.10?25:loc<=.18?14:0)+(rsi<=33?14:rsi<=40?7:0)+(lower>=.38&&c>o?18:0)+(vr>=1.3?10:0)+(rsi!=null&&prevRsi!=null&&rsi>prevRsi+2?10:0)+(c>priorHigh?18:0);
+ const fallingRsi=rsi!=null&&prevRsi!=null&&rsi<prevRsi-1.5;
+ const risingRsi=rsi!=null&&prevRsi!=null&&rsi>prevRsi+1.5;
+ const shortPts=(loc>=.88?24:loc>=.78?17:loc>=.68?10:0)+(rsi>=68?15:rsi>=60?9:rsi>=54?4:0)+(upper>=.30&&c<o?18:upper>=.22?9:0)+(vr>=1.3?10:vr>=1.05?5:0)+(fallingRsi?12:0)+(c<priorLow?17:c<o?6:0);
+ const longPts=(loc<=.12?24:loc<=.22?17:loc<=.32?10:0)+(rsi<=32?15:rsi<=40?9:rsi<=46?4:0)+(lower>=.30&&c>o?18:lower>=.22?9:0)+(vr>=1.3?10:vr>=1.05?5:0)+(risingRsi?12:0)+(c>priorHigh?17:c>o?6:0);
  const out=[];
  const push=(side,score,extreme,target,why)=>{
   const stop=side==="SHORT"?extreme+atr*.35:extreme-atr*.35;
@@ -169,13 +171,13 @@ function buildSwingReversal(rows,closes,volumes,tf,atrValue,support,resistance){
   const rr=Math.abs(objective-price)/risk;
   out.push({name:side==="SHORT"?"TEPE DÖNÜŞÜ · SHORT":"DİP DÖNÜŞÜ · LONG",direction:side==="SHORT"?"AŞAĞI":"YUKARI",side,confidence:Math.min(95,score),timeframe:tf,stage:"ERKEN ADAY",confirmed:false,price:fmt(price),entry:fmt(price),stopLoss:fmt(stop),target:fmt(rr>=1.5?objective:fallback),riskReward:Number(Math.max(rr,2).toFixed(2)),detail:why.join(" · "),signalTime:new Date(+last[0]).toISOString(),setupType:"SWING_REVERSAL"});
  };
- if(shortPts>=48&&loc>=.78){
-  const extreme=Math.max(...rows.slice(-8).map(x=>+x[2]));
-  push("SHORT",shortPts,extreme,support,["64 mumluk tepe bölgesi",upper>=.38?"üst fitil reddi":"momentum zayıflaması",vr>=1.3?"hacim teyidi":"hacim normal"].join(" · "));
+ if(shortPts>=32&&loc>=.68){
+  const extreme=Math.max(...rows.slice(-12).map(x=>+x[2]));
+  push("SHORT",shortPts,extreme,support,[loc>=.88?"tepe bölgesine yakın":"üst bantta",upper>=.22?"üst fitil reddi":c<o?"negatif kapanış":"momentum yorulması",fallingRsi?"RSI aşağı dönüyor":"RSI izleniyor",vr>=1.3?"hacim artışı":"hacim normal"]);
  }
- if(longPts>=48&&loc<=.22){
-  const extreme=Math.min(...rows.slice(-8).map(x=>+x[3]));
-  push("LONG",longPts,extreme,resistance,["64 mumluk dip bölgesi",lower>=.38?"alt fitil alımı":"momentum toparlanması",vr>=1.3?"hacim teyidi":"hacim normal"].join(" · "));
+ if(longPts>=32&&loc<=.32){
+  const extreme=Math.min(...rows.slice(-12).map(x=>+x[3]));
+  push("LONG",longPts,extreme,resistance,[loc<=.12?"dip bölgesine yakın":"alt bantta",lower>=.22?"alt fitil alımı":c>o?"pozitif kapanış":"momentum toparlanması",risingRsi?"RSI yukarı dönüyor":"RSI izleniyor",vr>=1.3?"hacim artışı":"hacim normal"]);
  }
  return out;
 }
@@ -331,17 +333,20 @@ async function analyze(id,t,oiMap,btcShock){
     if(!group.length)return [];
     const byTf=tf=>group.find(p=>p.timeframe===tf);
     const p15=byTf("15M"),p1=byTf("1H"),p4=byTf("4H");
-    const score=Math.round((p15?.confidence||0)*.50+(p1?.confidence||0)*.30+(p4?.confidence||0)*.20);
+    const weighted=[{p:p15,w:.60},{p:p1,w:.25},{p:p4,w:.15}].filter(x=>x.p);
+    const baseScore=weighted.reduce((sum,x)=>sum+x.p.confidence*x.w,0)/weighted.reduce((sum,x)=>sum+x.w,0);
+    const contextBonus=(side==="SHORT"?(trend4==="DÜŞÜŞ"?6:trend4==="YÜKSELİŞ"?-4:0)+(trend1==="DÜŞÜŞ"?4:trend1==="YÜKSELİŞ"?-2:0):(trend4==="YÜKSELİŞ"?6:trend4==="DÜŞÜŞ"?-4:0)+(trend1==="YÜKSELİŞ"?4:trend1==="DÜŞÜŞ"?-2:0));
+    const score=Math.max(0,Math.min(95,Math.round(baseScore+contextBonus)));
     const confirm15=!!p15&&reversalStructureBreak(m15.rows,side);
     const confirm1=!!p1&&reversalStructureBreak(h1.rows,side);
     const confirmed=confirm15&&confirm1;
     const best=p15||p1||p4;
     return [{...best,confidence:score,stage:confirmed?"ONAYLI DÖNÜŞ":"ERKEN ADAY",confirmed,
       timeframe:"15M + 1H + 4H",trend1h:trend1,trend4h:trend4,
-      detail:(best.detail||"")+(p1?" · 1H aday mevcut":" · 1H dönüş bekleniyor")+(p4?" · 4H aday mevcut":" · 4H dönüş bekleniyor")+(confirmed?" · 15M ve 1H yapı kırılımı onaylandı":" · yapı kırılımı bekleniyor"),
+      detail:(best.detail||"")+(p1?" · 1H bağlamı mevcut":" · 1H yapı izleniyor")+(p4?" · 4H bağlamı mevcut":" · 4H ana trend izleniyor")+(confirmed?" · 15M ve 1H yapı kırılımı onaylandı":" · yapı kırılımı bekleniyor"),
       signalTime:new Date(lastCandleTs).toISOString(),side,symbol:id.replace("-USDT-SWAP","USDT")}];
   });
-  const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
+    const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
   const emaBull=e20>e50&&c.at(-1)>e20,emaBear=e20<e50&&c.at(-1)<e20;
