@@ -138,7 +138,7 @@ async function runScan(){
   const active=activeSetups.map(x=>x.symbol).join(",");
   let offset=0,total=0,done=false,allResults=[],allPatterns=[],allReversals=[],failed=0,passes=0;
   while(!done&&passes<250){
-   const params=new URLSearchParams({offset:String(offset),batchSize:"8"});if(active)params.set("active",active);
+   const params=new URLSearchParams({offset:String(offset),batchSize:"3"});if(active)params.set("active",active);
    const r=await fetch(SCAN_API+"?"+params.toString(),{cache:"no-store"}),d=await r.json();
    if(!r.ok||!d.ok)throw new Error(d.error||(d.errors?.[0]?.error)||("Tarama sonucu üretilemedi (HTTP "+r.status+")"));
    total=d.universeTotal||total;failed+=d.failed||0;allResults.push(...(d.results||[]));allPatterns.push(...(d.patternRadar||[]));allReversals.push(...(d.reversalRadar||[]));
