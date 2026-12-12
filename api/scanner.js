@@ -446,29 +446,33 @@ export default async function handler(req,res){
     const oiMap=new Map();
     const btcNow=btc15.c.at(-1),btcPrev=btc15.c.at(-3),btcShock={dropPct:btcPrev?(btcNow-btcPrev)/btcPrev*100:0};
     const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
-    const top=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0)).slice(0,50);
+    // Full OKX USDT linear perpetual universe: no top-50 truncation.
+    const universe=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0));
     const requested=(String(req.query?.active||"").split(",").map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z0-9]{2,24}USDT$/.test(x)).slice(0,25));
     const tickerBySymbol=new Map(tickers.map(t=>[t.instId.replace("-USDT-SWAP","USDT"),t]));
-    const included=new Set(top.map(t=>t.instId));
-    for(const symbol of requested){const inst=symbol.replace(/USDT$/,"-USDT-SWAP");const t=tickerBySymbol.get(symbol);if(live.has(inst)&&t&&+t.last>0&&!included.has(inst)){top.push(t);included.add(inst)}}
+    const included=new Set(universe.map(t=>t.instId));
+    for(const symbol of requested){const inst=symbol.replace(/USDT$/,"-USDT-SWAP");const t=tickerBySymbol.get(symbol);if(live.has(inst)&&t&&+t.last>0&&!included.has(inst)){universe.push(t);included.add(inst)}}
+    const batchSize=Math.max(1,Math.min(8,Number(req.query?.batchSize)||8));
+    const offset=Math.max(0,Math.min(universe.length,Number(req.query?.offset)||0));
+    const selected=universe.slice(offset,offset+batchSize);
     const results=[],errors=[];
-    // Bounded concurrency: keeps the public OKX API from being flooded.
-    for(let i=0;i<top.length;i+=10){
-      const batch=await Promise.all(top.slice(i,i+10).map(async t=>{try{return await analyze(t.instId,t,oiMap,btcShock)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
+    // Small bounded batches avoid serverless timeouts and OKX rate-limit bursts.
+    for(let i=0;i<selected.length;i+=4){
+      const batch=await Promise.all(selected.slice(i,i+4).map(async t=>{try{return await analyze(t.instId,t,oiMap,btcShock)}catch(e){errors.push({symbol:t.instId,error:e.message});return null}}));
       results.push(...batch.filter(Boolean));
     }
     results.sort((a,b)=>b.score-a.score);
     const strong=results.filter(x=>x.setupValid);
+    const nextOffset=offset+selected.length;
     return res.status(200).json({
-      ok:results.length>0,source:"OKX USDT Linear Perpetual",exchange:"OKX",
-      scanned:50,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
-      strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
+      ok:results.length>0,source:"OKX ALL USDT Linear Perpetual",exchange:"OKX",
+      scanned:selected.length,universeTotal:universe.length,batchSize,offset,nextOffset,done:nextOffset>=universe.length,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
       results,
       patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
       reversalRadar:results.flatMap(x=>(x.reversalSignals||[]).map(p=>({...p,score:x.score,price:x.price}))).sort((a,b)=>b.confidence-a.confidence),
-      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true},
+      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true,reversalTimeframes:["15M","1H","4H"],universe:"ALL_LIVE_USDT_LINEAR_SWAPS"},
       updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
-      note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
+      note:"Tüm aktif OKX USDT doğrusal perpetual pariteleri küçük partilerle taranır. Tepe/dip adayları 15M giriş, 1H yapı ve 4H bağlamıyla değerlendirilir. Skor olasılık garantisi değildir."
     });
   }catch(e){return res.status(502).json({ok:false,source:"OKX public market API",error:e.message||"OKX bağlantı hatası"});}
 }
