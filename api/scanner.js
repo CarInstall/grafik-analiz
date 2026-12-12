@@ -21,11 +21,35 @@ const MACD=v=>{
   const sig=EMA(line,9),cur=line.at(-1);return sig==null?null:{line:cur,signal:sig,histogram:cur-sig,prev:line.at(-2)};
 };
 const fmt=v=>v==null||!Number.isFinite(v)?null:Number(v.toPrecision(9));
+// OKX public API throttle: serialize requests, cache briefly and retry rate limits.
+let okxQueue=Promise.resolve();
+const okxCache=new Map();
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function okx(path){
-  const r=await fetch("https://www.okx.com"+path,{headers:{Accept:"application/json"}});
-  const body=await r.text();if(!r.ok)throw new Error("OKX HTTP "+r.status+" "+path.split("?")[0]);
-  let j;try{j=JSON.parse(body)}catch{throw new Error("OKX geçersiz JSON");}
-  if(j.code!=="0")throw new Error("OKX "+j.code+": "+j.msg);return j.data;
+  const cached=okxCache.get(path);
+  if(cached&&Date.now()-cached.time<10000)return cached.data;
+  const task=okxQueue.then(async()=>{
+    const again=okxCache.get(path);
+    if(again&&Date.now()-again.time<10000)return again.data;
+    let lastError;
+    for(let attempt=0;attempt<5;attempt++){
+      try{
+        if(attempt>0)await sleep(700*Math.pow(2,attempt-1)+Math.floor(Math.random()*250));
+        else await sleep(140);
+        const r=await fetch("https://www.okx.com"+path,{headers:{Accept:"application/json"},signal:AbortSignal.timeout(15000)});
+        const body=await r.text();
+        if(r.status===429||r.status===418){lastError=new Error("OKX HTTP "+r.status+" — istek sınırı; tekrar deneniyor");continue;}
+        if(!r.ok)throw new Error("OKX HTTP "+r.status+" "+path.split("?")[0]);
+        let j;try{j=JSON.parse(body)}catch{throw new Error("OKX geçersiz JSON");}
+        if(j.code!=="0")throw new Error("OKX "+j.code+": "+j.msg);
+        okxCache.set(path,{time:Date.now(),data:j.data});
+        return j.data;
+      }catch(e){lastError=e;if(!String(e.message).includes("429")&&!String(e.message).includes("418"))throw e;}
+    }
+    throw lastError||new Error("OKX isteği başarısız");
+  });
+  okxQueue=task.catch(()=>{});
+  return task;
 }
 async function candles(id,bar){
   const rows=await okx("/api/v5/market/candles?instId="+encodeURIComponent(id)+"&bar="+bar+"&limit=300");
