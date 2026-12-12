@@ -318,6 +318,58 @@ function detectMomentumTurns(rows,closes,volumes,atrValue){
  return out;
 }
 
+
+function almazovTf(rows){
+  if(!Array.isArray(rows)||rows.length<20)return {trend:"UNKNOWN",high:null,low:null,bos:null,choch:false,sweepHigh:false,sweepLow:false};
+  const highs=[],lows=[];
+  // Confirmed pivots only: two closed candles on both sides.
+  for(let i=2;i<rows.length-2;i++){
+    const h=+rows[i][2],l=+rows[i][3];
+    if(h>=+rows[i-1][2]&&h>=+rows[i-2][2]&&h>+rows[i+1][2]&&h>+rows[i+2][2])highs.push({p:h,i});
+    if(l<=+rows[i-1][3]&&l<=+rows[i-2][3]&&l<+rows[i+1][3]&&l<+rows[i+2][3])lows.push({p:l,i});
+  }
+  const last=rows.at(-1),prev=rows.at(-2),close=+last[4],high=+last[2],low=+last[3];
+  const h=highs.at(-1),l=lows.at(-1),h0=highs.at(-2),l0=lows.at(-2);
+  let trend="RANGE";
+  if(h&&l&&h0&&l0){
+    const hh=h.p>h0.p,hl=l.p>l0.p,lh=h.p<h0.p,ll=l.p<l0.p;
+    if(hh&&hl)trend="BULLISH";
+    else if(lh&&ll)trend="BEARISH";
+  }
+  const sweepHigh=!!h&&high>h.p&&close<h.p;
+  const sweepLow=!!l&&low<l.p&&close>l.p;
+  const bosUp=!!h&&close>h.p&&+prev[4]<=h.p;
+  const bosDown=!!l&&close<l.p&&+prev[4]>=l.p;
+  const bos=bosUp?"BULLISH":bosDown?"BEARISH":null;
+  const choch=!!bos&&((bos==="BULLISH"&&trend==="BEARISH")||(bos==="BEARISH"&&trend==="BULLISH"));
+  return {trend,high:h?.p??null,low:l?.p??null,bos,choch,sweepHigh,sweepLow,
+    highIndex:h?.i??null,lowIndex:l?.i??null,close,barTime:+last[0]};
+}
+function buildAlmazovSignal(rows4,rows1,rows15,price,atrValue){
+  const t4=almazovTf(rows4),t1=almazovTf(rows1),t15=almazovTf(rows15);
+  const atr=atrValue||price*.01;
+  const bullContext=t4.trend==="BULLISH"&&t1.trend!=="BEARISH";
+  const bearContext=t4.trend==="BEARISH"&&t1.trend!=="BULLISH";
+  const longTrigger=t15.bos==="BULLISH"||t15.sweepLow;
+  const shortTrigger=t15.bos==="BEARISH"||t15.sweepHigh;
+  let side=null,reason=[];
+  if(longTrigger&&bullContext){side="LONG";if(t15.bos==="BULLISH")reason.push("15M BOS yukarı");if(t15.choch)reason.push("15M CHoCH");if(t15.sweepLow)reason.push("15M dip sweep");reason.push("4H/1H yükseliş bağlamı");}
+  else if(shortTrigger&&bearContext){side="SHORT";if(t15.bos==="BEARISH")reason.push("15M BOS aşağı");if(t15.choch)reason.push("15M CHoCH");if(t15.sweepHigh)reason.push("15M tepe sweep");reason.push("4H/1H düşüş bağlamı");}
+  const confirmed=!!side&&!!t15.bos&&((side==="LONG"&&t1.trend==="BULLISH"&&t4.trend==="BULLISH")||(side==="SHORT"&&t1.trend==="BEARISH"&&t4.trend==="BEARISH"));
+  const risk=Math.max(atr*1.2,price*.001);
+  const stop=side==="LONG"?Math.min(t15.low??price-risk,price-risk*.35):side==="SHORT"?Math.max(t15.high??price+risk,price+risk*.35):null;
+  const actualRisk=side?Math.max(Math.abs(price-stop),atr*.6):null;
+  const targets=side?[1.5,2,3].map(r=>fmt(side==="LONG"?price+actualRisk*r:price-actualRisk*r)):[];
+  return {
+    trend4h:t4.trend,trend1h:t1.trend,trend15m:t15.trend,
+    bos15m:t15.bos,choch15m:t15.choch,sweepHigh15m:t15.sweepHigh,sweepLow15m:t15.sweepLow,
+    status:!side?"BEKLE":confirmed?"ONAYLI":"ADAY",side,confirmed,
+    entry:side?fmt(price):null,stopLoss:side?fmt(stop):null,tp1:targets[0]??null,tp2:targets[1]??null,tp3:targets[2]??null,
+    confidence:side?(confirmed?82:68):0,reason:reason.join(" · "),
+    candleTime:t15.barTime
+  };
+}
+
 async function analyze(id,t,oiMap,btcShock){
   const [h4,h1,m15,d1,fundingRows]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m"),candles(id,"1D"),okx("/api/v5/public/funding-rate?instId="+encodeURIComponent(id)).catch(()=>[])]);
   const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
@@ -349,6 +401,7 @@ async function analyze(id,t,oiMap,btcShock){
     return trendOk&&h4Confirmed&&h1Confirmed;
   }).map(p=>({...p,confirmation:"4H + 1H ONAYLI",target:fmt(p.direction.startsWith("YUKARI")?price+(price-(Math.min(...m15.rows.slice(-40).map(x=>+x[3])))):price-(Math.max(...m15.rows.slice(-40).map(x=>+x[2]))-price))}));
   const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
+  const almazov=buildAlmazovSignal(h4.rows,h1.rows,m15.rows,price,atr);
   const reversalPatterns=detectExtremeReversals(m15.rows,c,v,atr,trend1,trend4,bestSupport?.price,bestResistance?.price);
   const momentumTurns=detectMomentumTurns(m15.rows,c,v,atr);
   const patterns=[...momentumTurns,...reversalPatterns,...patternContinuations];
@@ -458,6 +511,7 @@ async function analyze(id,t,oiMap,btcShock){
   const signal=score>=70&&aligned&&confirmedRetest?"GÜÇLÜ "+dir:score>=45&&!trappedRange&&!blockedByWall?dir:"TAKİP";
   return {
     symbol:id.replace("-USDT-SWAP","USDT"),direction:signal,side:dir,score,confidence:score,
+    almazov,
     price:fmt(price),entry:fmt(entry),stopLoss:fmt(stop),tp1:fmt(tp1),tp2:fmt(tp2),tp3:fmt(tp3),riskReward,
     change24h:fmt(+t.last/+t.open24h*100-100),rsi:fmt(rsi),rsiPrevious:fmt(rsiPrevious),rsiChange:fmt(rsiChange),pricePosition24h:fmt(pricePosition24h),high24h:fmt(high24),low24h:fmt(low24),volumeRatio:fmt(volRatio),
     trend4h:trend4,trend1h:trend1,trend1d,ema200Daily:fmt(dEma200),macd:macdBull?"POZİTİF":macdBear?"NEGATİF":"NÖTR",
