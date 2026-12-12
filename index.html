@@ -17,10 +17,12 @@
 </style>
 </head>
 <body><main>
-<header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
-<section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
-<section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><button id="voiceToggle" type="button" class="secondary">🔊 SESLİ BİLDİRİMİ AÇ</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="voiceStatus" class="scan-meta">Sesli bildirim kapalı. Onaylı kırılım-retest sinyalleri için sesi etkinleştir.</div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div class="item rsi-extreme-panel" style="margin-top:14px"><strong>RSI AŞIRI BÖLGELER</strong><p class="hint">15M RSI 70 ve üzeri aşırı alım, 30 ve altı aşırı satım bölgesindeki pariteler. Tek başına işlem sinyali değildir.</p><div class="reversal-columns"><div><h3>🔴 RSI AŞIRI YÜKSEK (≥70)</h3><div id="rsiOverbought" class="reversal-cards"><div class="scan-card-empty">Tarama bekleniyor…</div></div></div><div><h3>🟢 RSI AŞIRI DÜŞÜK (≤30)</h3><div id="rsiOversold" class="reversal-cards"><div class="scan-card-empty">Tarama bekleniyor…</div></div></div></div></div><div class="item strong-signal-panel"><strong>KALICI GÜÇLÜ SİNYALLER</strong><p class="hint">Onaylanan LONG ve SHORT kurulumları burada kalır. Başlıklara dokunarak coin listesini açıp kapatabilirsin.</p><div class="strong-groups"><section class="strong-group" id="strongLongGroup"><button type="button" class="strong-toggle" data-strong-toggle="strongLongGroup"><span>🟢 GÜÇLÜ LONG <span class="count" id="strongLongCount">(0)</span></span><span>＋</span></button><div class="strong-list" id="strongLongList"></div></section><section class="strong-group" id="strongShortGroup"><button type="button" class="strong-toggle" data-strong-toggle="strongShortGroup"><span>🔴 GÜÇLÜ SHORT <span class="count" id="strongShortCount">(0)</span></span><span>＋</span></button><div class="strong-list" id="strongShortList"></div></section></div></div><div id="scanCards" class="scan-cards"><div class="scan-card-empty">OKX verileri bekleniyor…</div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>4H/1H/1G</th><th>HACİM TEYİDİ</th><th>OI</th><th>FUNDING</th><th>BTC KORUMA</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
-<footer>Bu araç otomatik alım satım yapmaz. Teknik analiz olasılık senaryosudur; kesin sonuç veya kazanç garantisi değildir. Görselde okunmayan fiyat seviyeleri tahmin edilmemelidir. İşlem öncesinde seviyeleri TradingView üzerinde doğrula.</footer>
+<header><div><h1>◇ 24 SAATLİK POPÜLER COIN RADARI</h1><div class="sub">Popüler 50–100 coin · 24 saatlik fiyat yüzdesi · RSI yönü · OKX USDT Perpetual</div></div></header>
+<section class="panel"><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="scanStatus" class="scan-meta">Tarama başlatılıyor…</div>
+<div class="reversal-columns">
+<div><h3>🟢 YÜKSELEN COINLER</h3><p class="hint">24 saatte yükselenler; RSI yukarıysa ivme, RSI yüksekken aşağı dönüyorsa tepe riski.</p><div id="risingList" class="reversal-cards"><div class="scan-card-empty">Veri bekleniyor…</div></div></div>
+<div><h3>🔴 DÜŞEN COINLER</h3><p class="hint">24 saatte düşenler; RSI aşağıysa satış baskısı, RSI düşükken yukarı dönüyorsa dip dönüşü ihtimali.</p><div id="fallingList" class="reversal-cards"><div class="scan-card-empty">Veri bekleniyor…</div></div></div>
+</div><p class="hint">24 saatlik değişim ve gün içi fiyat konumu birlikte gösterilir. RSI yönü son kapanmış 15M mumlarla hesaplanır. Bu radar tek başına işlem sinyali değildir.</p></section>
 </main>
 <div id="coinChartModal" class="chart-modal" role="dialog" aria-modal="true" aria-label="Coin grafik analizi">
  <div class="chart-dialog">
@@ -32,176 +34,26 @@
  </div>
 </div>
 
-<script>
-const API="https://chart-pattern-ai-api.mahmutfezlek.workers.dev";
-const SCAN_API="/api/scanner";
-let scanBusy=false;
-const ACTIVE_KEY="grafikAnalizActiveSetupsV1";
-const VOICE_KEY="grafikAnalizVoiceEnabledV1";
-let voiceEnabled=localStorage.getItem(VOICE_KEY)==="1";
-function updateVoiceButton(){
- const b=document.getElementById("voiceToggle"),s=document.getElementById("voiceStatus");
- if(!b||!s)return;
- b.textContent=voiceEnabled?"🔊 SESLİ BİLDİRİM AÇIK":"🔊 SESLİ BİLDİRİMİ AÇ";
- s.textContent=voiceEnabled?"Kırılım + retest + kapanış onayı gelen yeni coinler sesli okunacak.":"Sesli bildirim kapalı. Yeni onaylı sinyalleri duymak için düğmeye bas.";
-}
-function speakConfirmedSetups(items){
- if(!voiceEnabled||!items.length||!("speechSynthesis" in window))return;
- const lines=items.slice(0,4).map(x=>x.symbol.replace("USDT","")+" "+(x.side==="LONG"?"LONG":"SHORT")+" sinyali. Kırılım, retest ve mum kapanışı onaylandı. Giriş "+fmtPrice(x.entry)+". Stop "+fmtPrice(x.stopLoss)+". İlk hedef "+fmtPrice(x.tp1)+".");
- const utterance=new SpeechSynthesisUtterance(lines.join(" Sonraki sinyal. "));
- utterance.lang="tr-TR";utterance.rate=1;utterance.pitch=1;
- window.speechSynthesis.cancel();window.speechSynthesis.speak(utterance);
-}
-document.getElementById("voiceToggle").addEventListener("click",()=>{
- voiceEnabled=!voiceEnabled;localStorage.setItem(VOICE_KEY,voiceEnabled?"1":"0");updateVoiceButton();
- if(voiceEnabled&&"speechSynthesis" in window){const u=new SpeechSynthesisUtterance("Sesli bildirim etkin. Onaylı kırılım ve retest sinyalleri bildirilecek.");u.lang="tr-TR";window.speechSynthesis.cancel();window.speechSynthesis.speak(u)}
-});
-updateVoiceButton();
-let activeSetups=(()=>{try{
- const saved=JSON.parse(localStorage.getItem(ACTIVE_KEY)||"[]");
- return Array.isArray(saved)?saved.filter(x=>{
-  const entry=Number(x.entry),stop=Number(x.stopLoss),tp=Number(x.tp1),last=Number(x.lastPrice);
-  return x&&typeof x.symbol==="string"&&/^[A-Z0-9]{2,24}USDT$/.test(x.symbol)&&
-   [entry,stop,tp,last].every(v=>Number.isFinite(v)&&v>0)&&
-   Math.abs(entry-stop)>Math.max(entry*0.0001,1e-12)&&
-   Math.abs(entry-tp)>Math.max(entry*0.0001,1e-12);
- }):[];
- }catch{return []}})();
-function saveActive(){localStorage.setItem(ACTIVE_KEY,JSON.stringify(activeSetups))}
+<script>const SCAN_API="/api/scanner";let scanBusy=false,lastScanResults=[];
 function fmtPrice(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";return Number(v).toLocaleString("en-US",{maximumFractionDigits:8});}
-function renderRsiExtremes(results){
- const high=document.getElementById("rsiOverbought"),low=document.getElementById("rsiOversold");if(!high||!low)return;
- const render=(el,items,side)=>{
-  el.replaceChildren();
-  if(!items.length){const empty=document.createElement("div");empty.className="scan-card-empty";empty.textContent="Şu anda bu RSI bölgesinde coin yok.";el.appendChild(empty);return}
-  items.sort((a,b)=>side==="HIGH"?b.rsiValue-a.rsiValue:a.rsiValue-b.rsiValue).forEach(x=>{
-   const card=document.createElement("article");card.className="reversal-card";card.style.cursor="pointer";
-   const top=document.createElement("div");top.className="reversal-card-top";
-   const name=document.createElement("span");name.className="reversal-card-symbol "+(side==="HIGH"?"reversal-card-short":"reversal-card-long");name.textContent=x.symbol;
-   const val=document.createElement("b");val.textContent="RSI "+x.rsiValue.toFixed(1);top.append(name,val);card.append(top);
-   const info=document.createElement("div");info.className="reversal-card-detail";info.textContent="Fiyat: "+fmtPrice(x.price)+" · 15M aşırı "+(side==="HIGH"?"alım":"satım")+" bölgesi. Bu durum tek başına LONG/SHORT onayı değildir.";card.append(info);
-   card.addEventListener("click",()=>openCoinChart(x));el.append(card);
-  });
- };
- const parsed=(results||[]).map(x=>({...x,rsiValue:Number(String(x.rsi??"").replace(",","."))})).filter(x=>Number.isFinite(x.rsiValue));
- render(high,parsed.filter(x=>x.rsiValue>=70),"HIGH");render(low,parsed.filter(x=>x.rsiValue<=30),"LOW");
+function renderMomentum(results){
+ const rising=document.getElementById("risingList"),falling=document.getElementById("fallingList");rising.replaceChildren();falling.replaceChildren();
+ const empty=(el,msg)=>{const d=document.createElement("div");d.className="scan-card-empty";d.textContent=msg;el.append(d)};
+ const parsed=(results||[]).map(x=>({...x,change:Number(x.change24h),rsiValue:Number(x.rsi),rsiDelta:Number(x.rsiChange),rangePos:Number(x.pricePosition24h)})).filter(x=>Number.isFinite(x.change)&&Number.isFinite(x.rsiValue));
+ const draw=(el,items,side)=>{if(!items.length){empty(el,"Bu yönde şu an eşik üstünde coin yok.");return}
+ items.forEach(x=>{const card=document.createElement("article");card.className="reversal-card";const top=document.createElement("div");top.className="reversal-card-top";
+ const name=document.createElement("span");name.className="reversal-card-symbol "+(side==="UP"?"reversal-card-long":"reversal-card-short");name.textContent=x.symbol;
+ const pct=document.createElement("b");pct.textContent=(x.change>0?"+":"")+x.change.toFixed(2)+"%";top.append(name,pct);card.append(top);
+ const grid=document.createElement("div");grid.className="reversal-card-grid";const rsiDir=Number.isFinite(x.rsiDelta)?(x.rsiDelta>0.15?"YUKARI":x.rsiDelta<-.15?"AŞAĞI":"YATAY"):"—";
+ [["15M RSI",x.rsiValue.toFixed(1)],["RSI YÖNÜ",rsiDir],["24S ARALIĞI",Number.isFinite(x.rangePos)?x.rangePos.toFixed(1)+"%":"—"],["FİYAT",fmtPrice(x.price)]].forEach(([k,v])=>{const d=document.createElement("div"),sm=document.createElement("small"),b=document.createElement("b");sm.textContent=k;b.textContent=v;d.append(sm,b);grid.append(d)});card.append(grid);
+ const note=document.createElement("div");note.className="reversal-card-detail";note.textContent=side==="UP"?(x.rsiValue>=70&&rsiDir==="AŞAĞI"?"RSI şişmiş ve aşağı dönüyor: tepe/geri çekilme riski.":x.rsiValue>=65?"RSI yüksek: aşırı ısınma izlenmeli.":"Yükseliş ivmesi izleniyor."):(x.rsiValue<=30&&rsiDir==="YUKARI"?"RSI aşırı düşükten yukarı dönüyor: dip dönüşü adayı.":x.rsiValue<=35?"RSI çok düşük: satışın yorulması izlenmeli.":"Düşüş ivmesi izleniyor.");card.append(note);card.addEventListener("click",()=>openCoinChart(x));el.append(card)})};
+ draw(rising,parsed.filter(x=>x.change>=3).sort((a,b)=>b.change-a.change),"UP");
+ draw(falling,parsed.filter(x=>x.change<=-3).sort((a,b)=>a.change-b.change),"DOWN");
 }
-function renderStrong(){
- const groups=[{side:"LONG",group:"strongLongGroup",list:"strongLongList",count:"strongLongCount"},{side:"SHORT",group:"strongShortGroup",list:"strongShortList",count:"strongShortCount"}];
- groups.forEach(g=>{
-  const list=document.getElementById(g.list),count=document.getElementById(g.count);if(!list||!count)return;
-  const items=activeSetups.filter(x=>x.side===g.side).sort((a,b)=>(b.score||0)-(a.score||0));
-  count.textContent="("+items.length+")";list.replaceChildren();
-  if(!items.length){const empty=document.createElement("div");empty.className="strong-empty";empty.textContent="Henüz aktif güçlü "+g.side+" sinyali yok.";list.appendChild(empty);return}
-  items.forEach(x=>{
-   const row=document.createElement("div");row.className="strong-row";row.title="Grafiği ve işlem seviyelerini aç";
-   const left=document.createElement("div"),name=document.createElement("b"),meta=document.createElement("small");
-   name.textContent=x.symbol+" · "+g.side;meta.textContent="Skor "+(x.score??"—")+" · "+(x.status||"AKTİF");
-   left.append(name,meta);const right=document.createElement("div"),price=document.createElement("b"),levels=document.createElement("small");
-   price.textContent=fmtPrice(x.lastPrice);levels.textContent="Giriş "+fmtPrice(x.entry)+" · Stop "+fmtPrice(x.stopLoss)+" · TP1 "+fmtPrice(x.tp1);
-   right.append(price,levels);row.append(left,right);
-   row.addEventListener("click",()=>{const live=lastScanResults.find(z=>z.symbol===x.symbol);openCoinChart({...x,...(live||{}),symbol:x.symbol,side:x.side,direction:x.direction||("GÜÇLÜ "+x.side),entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,support:x.support,resistance:x.resistance})});
-   list.appendChild(row);
-  });
- });
-}
-document.querySelectorAll("[data-strong-toggle]").forEach(b=>b.addEventListener("click",()=>{
- const group=document.getElementById(b.dataset.strongToggle);if(group)group.classList.toggle("open");
-}));
-function endedByStop(x,price){return Number.isFinite(price)&&Number.isFinite(Number(x.stopLoss))&&(x.side==="LONG"?price<=Number(x.stopLoss):price>=Number(x.stopLoss))}
-
-function renderPatternRadar(items,results){
- const body=document.getElementById("patternRows");body.replaceChildren();
- if(!items||!items.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="Şu anda yeterli güven skoruna sahip net formasyon bulunamadı.";tr.appendChild(td);body.appendChild(tr);return}
- const bySymbol=new Map((results||[]).map(x=>[x.symbol,x]));
- items.sort((a,b)=>b.confidence-a.confidence).forEach(p=>{
-  const tr=document.createElement("tr"),vals=[p.symbol,p.name,p.timeframe,p.direction,p.confidence+"/100",p.trigger||"Kırılım seviyesi izleniyor",p.detail];
-  vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v??"—";tr.appendChild(td)});
-  tr.style.cursor="pointer";tr.title="Formasyonu gerçek OKX grafiğinde göster";
-  tr.addEventListener("click",()=>{const x=bySymbol.get(p.symbol);if(x){const reversal=p.setupType==="EXTREME_REVERSAL";openCoinChart({...x,direction:reversal?(p.direction==="AŞAĞI"?"SHORT":"LONG"):x.direction,side:reversal?(p.direction==="AŞAĞI"?"SHORT":"LONG"):x.side,entry:reversal?p.entry:x.entry,stopLoss:reversal?p.stopLoss:x.stopLoss,tp1:reversal?p.target:x.tp1,tp2:reversal?null:x.tp2,tp3:reversal?null:x.tp3,pattern:p})}});body.appendChild(tr);
- });
-}
-
-function renderSRRadar(items,results){
- const body=document.getElementById("srRows");body.replaceChildren();
- if(!items||!items.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=8;td.textContent="Şu anda %2,5 yakınlık ve 55/100 güç koşulunu sağlayan bölge yok.";tr.appendChild(td);body.appendChild(tr);return}
- const bySymbol=new Map((results||[]).map(x=>[x.symbol,x]));
- items.forEach(z=>{
-  const tr=document.createElement("tr"),vals=[z.symbol,z.kind,fmtPrice(z.zonePrice),Number(z.distancePct).toFixed(2)+"%",z.touches,z.strength+"/100",z.timeframes,z.confirmation];
-  vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const b=document.createElement("span");b.className="pill "+(z.kind==="DESTEK"?"pill-long":"pill-short");b.textContent=v;td.appendChild(b)}else td.textContent=v;tr.appendChild(td)});
-  tr.style.cursor="pointer";tr.title="Coinin gerçek OKX grafiğini aç";tr.addEventListener("click",()=>{const x=bySymbol.get(z.symbol);if(x)openCoinChart(x)});body.appendChild(tr);
- });
-}
-let lastScanResults=[];
-function renderReversalRadar(items){
- const early=document.getElementById("reversalEarly"),confirmed=document.getElementById("reversalConfirmed");
- early.replaceChildren();confirmed.replaceChildren();
- const empty=(el,msg)=>{const d=document.createElement("div");d.className="scan-card-empty";d.textContent=msg;el.appendChild(d)};
- const seen=new Set(),list=(items||[]).slice().sort((a,b)=>b.confidence-a.confidence).filter(p=>{const k=p.symbol+"|"+p.side+"|"+p.timeframe+"|"+p.stage;if(seen.has(k))return false;seen.add(k);return true});
- const draw=p=>{
-  const card=document.createElement("article");card.className="reversal-card";
-  const top=document.createElement("div");top.className="reversal-card-top";
-  const name=document.createElement("span");name.className="reversal-card-symbol "+(p.side==="SHORT"?"reversal-card-short":"reversal-card-long");name.textContent=p.symbol+" · "+p.side;
-  const stage=document.createElement("span");stage.className="reversal-stage"+(p.confirmed?" confirmed":"");stage.textContent=p.stage;top.append(name,stage);card.appendChild(top);
-  const grid=document.createElement("div");grid.className="reversal-card-grid";
-  [["ZAMAN",p.timeframe],["GÜVEN",p.confidence+"/100"],["FİYAT",fmtPrice(p.price)],["GİRİŞ",fmtPrice(p.entry)],["STOP",fmtPrice(p.stopLoss)],["HEDEF",fmtPrice(p.target)],["1H",p.trend1h],["4H",p.trend4h]].forEach(([k,v])=>{const d=document.createElement("div"),sm=document.createElement("small"),b=document.createElement("b");sm.textContent=k;b.textContent=v??"—";d.append(sm,b);grid.appendChild(d)});
-  card.appendChild(grid);const detail=document.createElement("div");detail.className="reversal-card-detail";detail.textContent=p.detail||"Dönüş koşulları izleniyor.";card.appendChild(detail);
-  card.addEventListener("click",()=>{const base=lastScanResults.find(x=>x.symbol===p.symbol);if(base)openCoinChart({...base,side:p.side,direction:p.side,entry:p.entry,stopLoss:p.stopLoss,tp1:p.target,tp2:null,tp3:null,pattern:p})});
-  return card;
- };
- list.filter(p=>!p.confirmed).slice(0,20).forEach(p=>early.appendChild(draw(p)));
- list.filter(p=>p.confirmed).slice(0,20).forEach(p=>confirmed.appendChild(draw(p)));
- if(!early.children.length)empty(early,"Şu anda yeterli güçte erken tepe/dip adayı yok.");
- if(!confirmed.children.length)empty(confirmed,"Henüz 15M yapı kırılımıyla teyit edilen dönüş yok.");
-}
-function renderScanner(results){
- const rows=document.getElementById("scanRows"),cards=document.getElementById("scanCards");rows.replaceChildren();cards.replaceChildren();
- const visible=(results||[]);
- const metric=(label,value)=>{const box=document.createElement("div");box.className="scan-card-metric";const small=document.createElement("small");small.textContent=label;const bold=document.createElement("b");bold.textContent=value??"—";box.append(small,bold);return box};
- const level=(label,value)=>{const box=document.createElement("div");box.className="scan-card-level";const small=document.createElement("small");small.textContent=label;const bold=document.createElement("b");bold.textContent=value??"—";box.append(small,bold);return box};
- visible.forEach(x=>{
-  const tr=document.createElement("tr");const vals=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(Number(x.volumeRatio)||0).toFixed(2)+"x",(x.trend4h||"—")+" / "+(x.trend1h||"—")+" / "+(x.trend1d||"—"),x.volumeConfirmed?"ONAYLI":"ZAYIF",x.openInterestChangePct==null?"—":Number(x.openInterestChangePct).toFixed(2)+"%",x.fundingRate==null?"—":(Number(x.fundingRate)*100).toFixed(4)+"%",x.btcGuard?"DURDUR":"NORMAL",(x.structure||"—")+" · "+(x.marketEvent||""),fmtPrice(x.entry),fmtPrice(x.stopLoss),fmtPrice(x.tp1),fmtPrice(x.tp2),fmtPrice(x.tp3)];
-  vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const b=document.createElement("span");b.className="pill "+(String(v).includes("LONG")?"pill-long":String(v).includes("SHORT")?"pill-short":"pill-watch");b.textContent=v;td.appendChild(b)}else td.textContent=v;tr.appendChild(td)});
-  tr.style.cursor="pointer";tr.title="Gerçek OKX grafiğini ve işlem seviyelerini aç";tr.addEventListener("click",()=>openCoinChart(x));rows.appendChild(tr);
-  const card=document.createElement("article");card.className="scan-card";
-  const head=document.createElement("div");head.className="scan-card-head";const name=document.createElement("div");name.className="scan-card-title";name.textContent=x.symbol;const badge=document.createElement("span");badge.className="pill "+(x.side==="LONG"?"pill-long":x.side==="SHORT"?"pill-short":"pill-watch");badge.textContent=x.direction;const price=document.createElement("div");price.className="scan-card-price";price.textContent=fmtPrice(x.price);head.append(name,badge,price);card.appendChild(head);
-  const grid=document.createElement("div");grid.className="scan-card-grid";
-  [[ "GÜVEN SKORU",(Number(x.confidence10??(x.score/10))).toFixed(1)+"/10" ],["24 SAAT",(Number(x.change24h)||0).toFixed(2)+"%"],["RSI",x.rsi],["HACİM ORANI",(Number(x.volumeRatio)||0).toFixed(2)+"x"],["4H TREND",x.trend4h],["1H TREND",x.trend1h],["GÜNLÜK EMA200",x.trend1d],["HACİM TEYİDİ",x.volumeConfirmed?"ONAYLI":"ZAYIF"],["OI DEĞİŞİMİ",x.openInterestChangePct==null?"VERİ YOK":Number(x.openInterestChangePct).toFixed(2)+"%"],["FUNDING",x.fundingRate==null?"—":(Number(x.fundingRate)*100).toFixed(4)+"%"],["BTC KORUMASI",x.btcGuard?"LONG ENGELLİ":"NORMAL"],["MUM / VERİ",x.candleConfirmed?"KAPANIŞ ONAYLI":(x.dataFresh?"VERİ GÜNCEL":"VERİ ESKİ")]].forEach(([k,v])=>grid.appendChild(metric(k,v)));
-  card.appendChild(grid);const levels=document.createElement("div");levels.className="scan-card-levels";[[ "GİRİŞ",fmtPrice(x.entry) ],["STOP",fmtPrice(x.stopLoss)],["TP1",fmtPrice(x.tp1)],["TP2",fmtPrice(x.tp2)],["TP3",fmtPrice(x.tp3)],["RİSK / KAZANÇ","1:"+x.riskReward]].forEach(([k,v])=>levels.appendChild(level(k,v)));card.appendChild(levels);
-  const foot=document.createElement("div");foot.className="scan-card-foot";foot.textContent=(x.structure||"—")+" · "+(x.marketEvent||"")+" · Grafiği açmak için karta dokun.";card.appendChild(foot);card.addEventListener("click",()=>openCoinChart(x));cards.appendChild(card);
- });
- if(!visible.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=18;td.textContent="Tarama koşullarını sağlayan sinyal bulunamadı.";tr.appendChild(td);rows.appendChild(tr);const empty=document.createElement("div");empty.className="scan-card-empty";empty.textContent="Tarama koşullarını sağlayan parite bulunamadı.";cards.appendChild(empty)}
-}
-async function runScan(){
- if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="OKX'teki tüm aktif USDT perpetual pariteleri taranıyor…";
- try{
-  const active=activeSetups.map(x=>x.symbol).join(",");
-  let offset=0,total=0,done=false,allResults=[],allPatterns=[],allReversals=[],failed=0,passes=0;
-  while(!done&&passes<250){
-   const params=new URLSearchParams({offset:String(offset),batchSize:"10"});if(active)params.set("active",active);
-   const r=await fetch(SCAN_API+"?"+params.toString(),{cache:"no-store"}),d=await r.json();
-   if(!r.ok||!d.ok)throw new Error(d.error||(d.errors?.[0]?.error)||("Tarama sonucu üretilemedi (HTTP "+r.status+")"));
-   total=d.universeTotal||total;failed+=d.failed||0;allResults.push(...(d.results||[]));allPatterns.push(...(d.patternRadar||[]));allReversals.push(...(d.reversalRadar||[]));
-   offset=d.nextOffset??(offset+(d.scanned||0));done=!!d.done||!d.scanned;passes++;
-   status.textContent="Tüm OKX vadeli pariteleri taranıyor… "+Math.min(offset,total)+" / "+total+" · "+allResults.length+" analiz";
-  }
-  if(!done)throw new Error("Tarama güvenlik sınırına ulaştı; tüm pariteler tamamlanamadı.");
-  const results=allResults.sort((a,b)=>b.score-a.score),bySymbol=new Map(results.map(x=>[x.symbol,x]));lastScanResults=results;
-  activeSetups=activeSetups.filter(old=>{
-   const now=bySymbol.get(old.symbol);if(!now)return true;const price=Number(now.price);old.lastPrice=now.price;old.lastChecked=Date.now();
-   const oppositeBreak=old.side==="LONG"?(now.marketEvent||"").includes("KIRILIM ↓")&&now.trend4h==="DÜŞÜŞ"&&now.trend1h==="DÜŞÜŞ":(now.marketEvent||"").includes("KIRILIM ↑")&&now.trend4h==="YÜKSELİŞ"&&now.trend1h==="YÜKSELİŞ";
-   if(endedByStop(old,price)||oppositeBreak)return false;old.status=now.setupValid?"GÜÇLÜLÜK SÜRÜYOR":"AKTİF — TEYİT BEKLENİYOR";return true;
-  });
-  const known=new Set(activeSetups.map(x=>x.symbol)),newlyConfirmed=results.filter(x=>x.setupValid&&x.confirmedRetest&&!known.has(x.symbol));
-  newlyConfirmed.forEach(x=>activeSetups.push({symbol:x.symbol,side:x.side,direction:x.direction,score:x.score,entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,support:x.support,resistance:x.resistance,lastPrice:x.price,createdAt:Date.now(),lastChecked:Date.now(),status:"KIRILIM + RETEST ONAYLI"}));
-  if(newlyConfirmed.length)speakConfirmedSetups(newlyConfirmed);
-  saveActive();renderStrong();renderScanner(results);renderRsiExtremes(results);
-  status.textContent="Son tam tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+results.length+" / "+total+" parite analiz edildi · Hata: "+failed+" · Yeni onaylı: "+newlyConfirmed.length+" · Güçlü LONG: "+activeSetups.filter(x=>x.side==="LONG").length+" · Güçlü SHORT: "+activeSetups.filter(x=>x.side==="SHORT").length;
- }catch(e){status.textContent="OKX tarama hatası: "+e.message;const rows=document.getElementById("scanRows");rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=18;td.textContent="OKX canlı verisi alınamadı: "+e.message;tr.appendChild(td);rows.appendChild(tr)}
- finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
-}
-document.getElementById("scanNow").addEventListener("click",runScan);renderStrong();runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
-
+async function runScan(){if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus");btn.disabled=true;btn.textContent="TARANIYOR…";
+ try{let offset=0,total=0,done=false,all=[],passes=0,failed=0;while(!done&&passes<30){const q=new URLSearchParams({offset:String(offset),batchSize:"10"});const r=await fetch(SCAN_API+"?"+q,{cache:"no-store"}),d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"OKX verisi alınamadı");total=d.universeTotal||total;failed+=d.failed||0;all.push(...(d.results||[]));offset=d.nextOffset??offset+(d.scanned||0);done=!!d.done||!d.scanned;passes++;status.textContent="Popüler coinler taranıyor: "+Math.min(offset,total)+"/"+total}if(!done)throw Error("Tarama tamamlanamadı");lastScanResults=all;renderMomentum(all);status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+all.length+"/"+total+" coin · Hata: "+failed}
+ catch(e){status.textContent="Tarama hatası: "+e.message}finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}}
+document.getElementById("scanNow").addEventListener("click",runScan);runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
 let activeChartSetup=null, chartCandles=[], activeBar="15m";
 const chartModal=document.getElementById("coinChartModal");
 function openCoinChart(x){
