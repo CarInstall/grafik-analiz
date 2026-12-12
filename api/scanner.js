@@ -144,7 +144,20 @@ async function analyze(id,t){
   const sr4=findSRZones(h4.rows,price,ATR(h4.rows)),sr1=findSRZones(h1.rows,price,ATR(h1.rows));
   const mergedZones=(kind)=>{const a=sr4[kind],b=sr1[kind],all=[...a.map(z=>({...z,tf:"4H"})),...b.map(z=>({...z,tf:"1H"}))];return all.map(z=>{const match=all.find(q=>q!==z&&Math.abs(q.price-z.price)<=Math.max(atr||price*.003,price*.001)*.45);return {...z,strength:Math.min(100,z.strength+(match?20:0)),timeframes:match?[...new Set([z.tf,match.tf])].join("+"):z.tf}}).sort((x,y)=>Math.abs(x.price-price)-Math.abs(y.price-price));};
   const supportZones=mergedZones("supports"),resistanceZones=mergedZones("resistances");
-  const patterns=[...detectPatterns(h4.rows,"4H"),...detectPatterns(h1.rows,"1H")].filter(p=>p.confidence>=60);
+  const h4Patterns=detectPatterns(h4.rows,"4H"),h1Patterns=detectPatterns(h1.rows,"1H");
+  const patterns=detectPatterns(m15.rows,"15M").filter(p=>{
+    if(p.confidence<60)return false;
+    const up=p.direction==="YUKARI"||p.direction.startsWith("YUKARI ");
+    const down=p.direction==="AŞAĞI"||p.direction.startsWith("AŞAĞI ");
+    if(!up&&!down)return false;
+    const trendOk=up?(trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ"):(trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ");
+    const htfPattern=[...h4Patterns,...h1Patterns].some(q=>{
+      const qUp=q.direction==="YUKARI"||q.direction.startsWith("YUKARI ");
+      const qDown=q.direction==="AŞAĞI"||q.direction.startsWith("AŞAĞI ");
+      return (up&&qUp)||(down&&qDown);
+    });
+    return trendOk&&htfPattern;
+  }).map(p=>({...p,confirmation:"4H + 1H ONAYLI",target:fmt(p.direction.startsWith("YUKARI")?price+(price-(Math.min(...m15.rows.slice(-40).map(x=>+x[3])))):price-(Math.max(...m15.rows.slice(-40).map(x=>+x[2]))-price))}));
   const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
