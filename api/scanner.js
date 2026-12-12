@@ -387,8 +387,15 @@ async function analyze(id,t,oiMap,btcShock){
   const sr4=findSRZones(h4.rows,price,ATR(h4.rows)),sr1=findSRZones(h1.rows,price,ATR(h1.rows));
   const mergedZones=(kind)=>{const a=sr4[kind],b=sr1[kind],all=[...a.map(z=>({...z,tf:"4H"})),...b.map(z=>({...z,tf:"1H"}))];return all.map(z=>{const match=all.find(q=>q!==z&&Math.abs(q.price-z.price)<=Math.max(atr||price*.003,price*.001)*.45);return {...z,strength:Math.min(100,z.strength+(match?20:0)),timeframes:match?[...new Set([z.tf,match.tf])].join("+"):z.tf}}).sort((x,y)=>Math.abs(x.price-price)-Math.abs(y.price-price));};
   const supportZones=mergedZones("supports"),resistanceZones=mergedZones("resistances");
-  const h4Patterns=detectPatterns(h4.rows,"4H"),h1Patterns=detectPatterns(h1.rows,"1H");
-  const patternContinuations=detectPatterns(m15.rows,"15M").filter(p=>{
+  const h4Patterns=detectPatterns(h4.rows,"4H"),h1Patterns=detectPatterns(h1.rows,"1H"),m15Patterns=detectPatterns(m15.rows,"15M");
+  // Multi-timeframe automatic chart-pattern scanner; candidates are not trade confirmations.
+  const autoPatterns=[...h4Patterns,...h1Patterns,...m15Patterns].filter(p=>p.confidence>=60)
+    .map(p=>({...p,confirmed:false,source:"AUTO_GEOMETRIC_PATTERN"})).sort((a,b)=>b.confidence-a.confidence);
+  const patternGroups=new Map();
+  for(const p of autoPatterns){const key=p.name+"|"+p.direction;const g=patternGroups.get(key)||[];g.push(p.timeframe);patternGroups.set(key,g);}
+  const patternConfluence=[...patternGroups.entries()].filter(([,tfs])=>new Set(tfs).size>=2).map(([key,tfs])=>({key,timeframes:[...new Set(tfs)]}));
+  const patternSummary=autoPatterns.slice(0,3).map(p=>p.name+" ("+p.timeframe+")").join(" · ")||"Net formasyon yok";
+  const patternContinuations=m15Patterns.filter(p=>{
     if(p.confidence<60)return false;
     const up=p.direction==="YUKARI"||p.direction.startsWith("YUKARI ");
     const down=p.direction==="AŞAĞI"||p.direction.startsWith("AŞAĞI ");
@@ -565,7 +572,7 @@ export default async function handler(req,res){
       ok:results.length>0,source:"OKX Popular 50-100 USDT Linear Perpetual",exchange:"OKX",
       scanned:selected.length,universeTotal:universe.length,batchSize,offset,nextOffset,done:nextOffset>=universe.length,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
       results,
-      patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
+      patternRadar:results.flatMap(x=>(x.autoPatterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score,confluence:(x.patternConfluence||[]).some(c=>c.key===p.name+"|"+p.direction)}))),
       reversalRadar:results.flatMap(x=>(x.reversalSignals||[]).map(p=>({...p,score:x.score,price:x.price}))).sort((a,b)=>b.confidence-a.confidence),
       hunterSignals:results.filter(x=>x.almazov?.confirmed&&x.almazov.confidence>=85).map(x=>({symbol:x.symbol,side:x.almazov.side,status:"ONAYLI",confidence:x.almazov.confidence,entry:x.almazov.entry,stopLoss:x.almazov.stopLoss,tp1:x.almazov.tp1,tp2:x.almazov.tp2,tp3:x.almazov.tp3,reason:x.almazov.reason,trend4h:x.almazov.trend4h,trend1h:x.almazov.trend1h,candleTime:x.almazov.candleTime,price:x.price})),
       btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true,reversalTimeframes:["15M","1H","4H"],reversalMode:"CONFIRMED_15M_CHOCH_AGAINST_4H_1H",minHunterConfidence:85,universe:"POPULAR_LIVE_USDT_LINEAR_SWAPS"},
