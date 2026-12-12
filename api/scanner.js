@@ -479,8 +479,13 @@ export default async function handler(req,res){
     const oiMap=new Map();
     const btcNow=btc15.c.at(-1),btcPrev=btc15.c.at(-3),btcShock={dropPct:btcPrev?(btcNow-btcPrev)/btcPrev*100:0};
     const live=new Set(instruments.filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>x.instId));
-    // Full OKX USDT linear perpetual universe: no top-50 truncation.
-    const universe=tickers.filter(x=>live.has(x.instId)&&+x.last>0).sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0));
+    // Popular watchlist: scan only widely followed, liquid coins that have a live OKX USDT perpetual.
+    // The list intentionally excludes stablecoins; unavailable contracts are skipped automatically.
+    const popularSymbols = new Set((
+      "BTC ETH BNB XRP SOL DOGE ADA AVAX LINK DOT LTC BCH UNI AAVE ETC FIL NEAR ATOM OP ARB SUI SEI TIA INJ FET RENDER TAO HBAR XLM TRX TON ICP APT WLD PEPE SHIB BONK WIF FLOKI ORDI JUP PYTH ENA ONDO PENDLE LDO MKR CRV GRT SAND MANA AXS GALA IMX STX KAS RUNE ALGO VET EOS XTZ ZEC XMR DASH DYDX GMX JTO JASMY QNT EGLD THETA COMP SNX ZRO STRK BLUR CORE ROSE MINA KAVA CAKE CHZ IOTA ZIL 1INCH BAT ENS MASK GMT LRC CFX AR FTM"
+    ).split(" ").map(x=>x+"-USDT-SWAP"));
+    const universe=tickers.filter(x=>live.has(x.instId)&&popularSymbols.has(x.instId)&&+x.last>0)
+      .sort((a,b)=>(+b.volCcy24h||0)-(+a.volCcy24h||0));
     const requested=(String(req.query?.active||"").split(",").map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z0-9]{2,24}USDT$/.test(x)).slice(0,25));
     const tickerBySymbol=new Map(tickers.map(t=>[t.instId.replace("-USDT-SWAP","USDT"),t]));
     const included=new Set(universe.map(t=>t.instId));
@@ -498,14 +503,14 @@ export default async function handler(req,res){
     const strong=results.filter(x=>x.setupValid);
     const nextOffset=offset+selected.length;
     return res.status(200).json({
-      ok:results.length>0,source:"OKX ALL USDT Linear Perpetual",exchange:"OKX",
+      ok:results.length>0,source:"OKX Popular 50-100 USDT Linear Perpetual",exchange:"OKX",
       scanned:selected.length,universeTotal:universe.length,batchSize,offset,nextOffset,done:nextOffset>=universe.length,activeIncluded:requested.length,analyzed:results.length,failed:errors.length,
       results,
       patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
       reversalRadar:results.flatMap(x=>(x.reversalSignals||[]).map(p=>({...p,score:x.score,price:x.price}))).sort((a,b)=>b.confidence-a.confidence),
-      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true,reversalTimeframes:["15M","1H","4H"],universe:"ALL_LIVE_USDT_LINEAR_SWAPS"},
+      btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true,reversalTimeframes:["15M","1H","4H"],universe:"POPULAR_LIVE_USDT_LINEAR_SWAPS"},
       updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
-      note:"Tüm aktif OKX USDT doğrusal perpetual pariteleri küçük partilerle taranır. Tepe/dip adayları 15M giriş, 1H yapı ve 4H bağlamıyla değerlendirilir. Skor olasılık garantisi değildir."
+      note:"Popüler coin listesindeki, OKX üzerinde aktif USDT perpetual sözleşmesi bulunan pariteler küçük partilerle taranır. Tepe/dip adayları 15M giriş, 1H yapı ve 4H bağlamıyla değerlendirilir. Skor olasılık garantisi değildir."
     });
   }catch(e){return res.status(502).json({ok:false,source:"OKX public market API",error:e.message||"OKX bağlantı hatası"});}
 }
