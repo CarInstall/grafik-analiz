@@ -17,7 +17,7 @@ export default async function handler(req,res){
     if(!upstream.ok)return res.status(502).json({ok:false,error:"OKX HTTP "+upstream.status});
     let json;try{json=JSON.parse(body)}catch{return res.status(502).json({ok:false,error:"OKX geçersiz yanıt döndürdü"});}
     if(json.code!=="0")return res.status(502).json({ok:false,error:"OKX "+json.code+": "+json.msg});
-    const data=(json.data||[]).slice().reverse();
+    const data=(json.data||[]).slice().reverse().filter(row=>row[8]==="1");
     return res.status(200).json({ok:true,exchange:"OKX",symbol,bar,data,updatedAt:new Date().toISOString()});
   }catch(e){return res.status(502).json({ok:false,error:e.message||"OKX bağlantı hatası"});}
 }
