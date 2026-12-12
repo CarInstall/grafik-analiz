@@ -134,6 +134,69 @@ function detectPatterns(rows,tf){
   }
   return out.filter(x=>x.points.length>=2);
 }
+
+function detectExtremeReversals(rows,closes,volumes,atrValue,trend1,trend4,support,resistance){
+ const n=rows.length;if(n<65)return [];
+ const last=rows.at(-1),price=+last[4],atr=atrValue||price*.01;
+ const tail=rows.slice(-64),hi=Math.max(...tail.map(x=>+x[2])),lo=Math.min(...tail.map(x=>+x[3]));
+ const range=hi-lo||price*.01,location=(price-lo)/range;
+ const rsiNow=RSI(closes,14),rsiPrev=RSI(closes.slice(0,-5),14);
+ const avgVol=SMA(volumes.slice(-21,-1),20)||0,volRatio=avgVol?volumes.at(-1)/avgVol:0;
+ const candle=last,o=+candle[1],h=+candle[2],l=+candle[3],c=+candle[4],body=Math.abs(c-o)||atr*.05;
+ const upperWick=h-Math.max(o,c),lowerWick=Math.min(o,c)-l,rangeC=h-l||atr;
+ const pivH=[],pivL=[];
+ for(let i=3;i<rows.length-3;i++){
+  if(+rows[i][2]>=Math.max(...rows.slice(i-3,i).map(x=>+x[2]))&&+rows[i][2]>=Math.max(...rows.slice(i+1,i+4).map(x=>+x[2])))pivH.push(i);
+  if(+rows[i][3]<=Math.min(...rows.slice(i-3,i).map(x=>+x[3]))&&+rows[i][3]<=Math.min(...rows.slice(i+1,i+4).map(x=>+x[3])))pivL.push(i);
+ }
+ const out=[];
+ const add=(side,score,pts,why,extreme,target)=>{
+  const stop=side==="SHORT"?extreme+atr*.35:extreme-atr*.35;
+  out.push({name:side==="SHORT"?"TEPE AVCISI · SHORT ADAYI":"DİP AVCISI · LONG ADAYI",direction:side==="SHORT"?"AŞAĞI":"YUKARI",confidence:Math.min(95,score),timeframe:"15M",confirmation:"1H + 4H BAĞLAM KONTROLÜ",points:pts,detail:why.join(" · "),trigger:fmt(side==="SHORT"?extreme:extreme),entry:fmt(price),stopLoss:fmt(stop),target:fmt(target),price:fmt(price),setupType:"EXTREME_REVERSAL"});
+ };
+ // Short: price at the upper edge, then rejection / bearish divergence / momentum exhaustion.
+ let short=0,shortWhy=[];
+ if(location>=.88){short+=24;shortWhy.push("64 mumluk aralığın tepesinde")}
+ if(rsiNow>=68){short+=14;shortWhy.push("15M RSI aşırı alımda")}
+ if(upperWick/rangeC>=.38&&c<o){short+=18;shortWhy.push("Üst fitil reddi ve kırmızı kapanış")}
+ if(volRatio>=1.35){short+=10;shortWhy.push("Hacim artışı")}
+ const ph=pivH.filter(i=>i>=rows.length-35);
+ if(ph.length>=2){
+  const a=ph.at(-2),b=ph.at(-1),ra=RSI(closes.slice(0,a+1)),rb=RSI(closes.slice(0,b+1));
+  if(+rows[b][2]>+rows[a][2]&&rb!=null&&ra!=null&&rb<ra-3){short+=20;shortWhy.push("Negatif RSI uyumsuzluğu")}
+  if(+rows[b][2]>=hi-atr*.4&&b>=rows.length-18){short+=8;shortWhy.push("Yeni tepe bölgesinde yorulma")}
+ }
+ if(rsiPrev!=null&&rsiNow!=null&&rsiNow<rsiPrev-4){short+=8;shortWhy.push("RSI aşağı dönüyor")}
+ if((trend1==="YÜKSELİŞ"&&trend4==="YÜKSELİŞ"))short-=10;
+ if(short>=55&&shortWhy.length>=2){
+  const extreme=Math.max(...rows.slice(-12).map(x=>+x[2]));
+  const target=support&&support<price?support:price-Math.max(atr*2,price*.012);
+  const p0=ph.length>=2?ph.at(-2):Math.max(2,rows.length-24),p1=ph.at(-1)??rows.length-2;
+  add("SHORT",short,[{i:p0,p:+rows[p0][2],label:"Önceki tepe"},{i:p1,p:+rows[p1][2],label:"Son tepe"},{i:rows.length-1,p:c,label:"Dönüş kapanışı"}],shortWhy,extreme,target);
+ }
+ // Long: price at the lower edge, then rejection / bullish divergence / momentum exhaustion.
+ let long=0,longWhy=[];
+ if(location<=.12){long+=24;longWhy.push("64 mumluk aralığın dibinde")}
+ if(rsiNow<=32){long+=14;longWhy.push("15M RSI aşırı satımda")}
+ if(lowerWick/rangeC>=.38&&c>o){long+=18;longWhy.push("Alt fitil alımı ve yeşil kapanış")}
+ if(volRatio>=1.35){long+=10;longWhy.push("Hacim artışı")}
+ const pl=pivL.filter(i=>i>=rows.length-35);
+ if(pl.length>=2){
+  const a=pl.at(-2),b=pl.at(-1),ra=RSI(closes.slice(0,a+1)),rb=RSI(closes.slice(0,b+1));
+  if(+rows[b][3]<+rows[a][3]&&rb!=null&&ra!=null&&rb>ra+3){long+=20;longWhy.push("Pozitif RSI uyumsuzluğu")}
+  if(+rows[b][3]<=lo+atr*.4&&b>=rows.length-18){long+=8;longWhy.push("Yeni dip bölgesinde yorulma")}
+ }
+ if(rsiPrev!=null&&rsiNow!=null&&rsiNow>rsiPrev+4){long+=8;longWhy.push("RSI yukarı dönüyor")}
+ if((trend1==="DÜŞÜŞ"&&trend4==="DÜŞÜŞ"))long-=10;
+ if(long>=55&&longWhy.length>=2){
+  const extreme=Math.min(...rows.slice(-12).map(x=>+x[3]));
+  const target=resistance&&resistance>price?resistance:price+Math.max(atr*2,price*.012);
+  const p0=pl.length>=2?pl.at(-2):Math.max(2,rows.length-24),p1=pl.at(-1)??rows.length-2;
+  add("LONG",long,[{i:p0,p:+rows[p0][3],label:"Önceki dip"},{i:p1,p:+rows[p1][3],label:"Son dip"},{i:rows.length-1,p:c,label:"Dönüş kapanışı"}],longWhy,extreme,target);
+ }
+ return out;
+}
+
 async function analyze(id,t){
   const [h4,h1,m15]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m")]);
   const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
@@ -145,7 +208,7 @@ async function analyze(id,t){
   const mergedZones=(kind)=>{const a=sr4[kind],b=sr1[kind],all=[...a.map(z=>({...z,tf:"4H"})),...b.map(z=>({...z,tf:"1H"}))];return all.map(z=>{const match=all.find(q=>q!==z&&Math.abs(q.price-z.price)<=Math.max(atr||price*.003,price*.001)*.45);return {...z,strength:Math.min(100,z.strength+(match?20:0)),timeframes:match?[...new Set([z.tf,match.tf])].join("+"):z.tf}}).sort((x,y)=>Math.abs(x.price-price)-Math.abs(y.price-price));};
   const supportZones=mergedZones("supports"),resistanceZones=mergedZones("resistances");
   const h4Patterns=detectPatterns(h4.rows,"4H"),h1Patterns=detectPatterns(h1.rows,"1H");
-  const patterns=detectPatterns(m15.rows,"15M").filter(p=>{
+  const patternContinuations=detectPatterns(m15.rows,"15M").filter(p=>{
     if(p.confidence<60)return false;
     const up=p.direction==="YUKARI"||p.direction.startsWith("YUKARI ");
     const down=p.direction==="AŞAĞI"||p.direction.startsWith("AŞAĞI ");
@@ -159,6 +222,8 @@ async function analyze(id,t){
     const h4Confirmed=confirms(h4Patterns),h1Confirmed=confirms(h1Patterns);
     return trendOk&&h4Confirmed&&h1Confirmed;
   }).map(p=>({...p,confirmation:"4H + 1H ONAYLI",target:fmt(p.direction.startsWith("YUKARI")?price+(price-(Math.min(...m15.rows.slice(-40).map(x=>+x[3])))):price-(Math.max(...m15.rows.slice(-40).map(x=>+x[2]))-price))}));
+  const reversalPatterns=detectExtremeReversals(m15.rows,c,v,atr,trend1,trend4,bestSupport?.price,bestResistance?.price);
+  const patterns=[...reversalPatterns,...patternContinuations];
   const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
