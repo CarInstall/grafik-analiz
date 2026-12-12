@@ -200,6 +200,52 @@ function detectExtremeReversals(rows,closes,volumes,atrValue,trend1,trend4,suppo
  return out;
 }
 
+
+function detectMomentumTurns(rows,closes,volumes,atrValue){
+ const n=closes.length;if(n<60)return [];
+ const rsiSeries=[];
+ for(let i=0;i<closes.length;i++)rsiSeries.push(RSI(closes.slice(0,i+1),14));
+ const valid=rsiSeries.filter(x=>x!=null);if(valid.length<8)return [];
+ const r=valid.at(-1),r1=valid.at(-2),r3=valid.at(-4),r5=valid.at(-6);
+ const hist=[];
+ for(let i=35;i<closes.length;i++){
+  const m=MACD(closes.slice(0,i+1));if(m)hist.push(m.histogram);
+ }
+ if(hist.length<5)return [];
+ const h=hist.at(-1),h1=hist.at(-2),h3=hist.at(-4);
+ const last=rows.at(-1),prev=rows.at(-2),price=+last[4],o=+last[1],hi=+last[2],lo=+last[3],pc=+prev[4];
+ const atr=atrValue||price*.01,range=hi-lo||atr;
+ const avgVol=SMA(volumes.slice(-21,-1),20)||0,volRatio=avgVol?volumes.at(-1)/avgVol:0;
+ const downVol=[],upVol=[];
+ for(let i=Math.max(1,volumes.length-12);i<volumes.length-1;i++){
+  if(closes[i]<closes[i-1])downVol.push(volumes[i]);
+  if(closes[i]>closes[i-1])upVol.push(volumes[i]);
+ }
+ const avg=(a)=>a.length?a.reduce((x,y)=>x+y,0)/a.length:0;
+ const sellFade=downVol.length>=3&&avg(downVol.slice(-3))<avg(downVol.slice(0,-3).length?downVol.slice(0,-3):downVol)*.9;
+ const buyFade=upVol.length>=3&&avg(upVol.slice(-3))<avg(upVol.slice(0,-3).length?upVol.slice(0,-3):upVol)*.9;
+ const lowerWick=(Math.min(o,price)-lo)/range,upperWick=(hi-Math.max(o,price))/range;
+ const bullishClose=price>o&&price>pc,bearishClose=price<o&&price<pc;
+ const out=[];
+ // Momentum turns are early candidates: RSI slope, MACD histogram acceleration,
+ // weakening counter-side volume and a closed reversal candle must align.
+ const longRsi=r>r1&&r1>=r3&&r3<48&&r-r3>=1.8;
+ const longMacd=h>h1&&h1>=h3&&h<0;
+ const longPrice=price>o&&(bullishClose||lowerWick>=.30);
+ const longScore=(longRsi?28:0)+(longMacd?24:0)+(sellFade?15:0)+(lowerWick>=.30?12:0)+(bullishClose?12:0)+(r<35?5:0);
+ if(longScore>=60&&longRsi&&longMacd&&longPrice){
+  out.push({name:"DİP MOMENTUM DÖNÜŞÜ · LONG ADAYI",direction:"YUKARI",confidence:Math.min(88,longScore),timeframe:"15M",confirmation:"RSI YAVAŞLAMA + MACD HİSTOGRAM TOPARLANMASI",points:[{i:n-4,p:+rows.at(-4)[3],label:"Satış baskısı"},{i:n-1,p:lo,label:"Son dip"},{i:n-1,p:price,label:"Yukarı kapanış"}],detail:"RSI düşüşü yavaşlıyor ve yukarı kıvrılıyor; MACD histogramı negatif bölgede toparlanıyor; satış hacmi zayıflıyor.",entry:fmt(price),stopLoss:fmt(lo-atr*.35),trigger:fmt(hi),price:fmt(price),setupType:"MOMENTUM_TURN"});
+ }
+ const shortRsi=r<r1&&r1<=r3&&r3>52&&r3-r>=1.8;
+ const shortMacd=h<h1&&h1<=h3&&h>0;
+ const shortPrice=price<o&&(bearishClose||upperWick>=.30);
+ const shortScore=(shortRsi?28:0)+(shortMacd?24:0)+(buyFade?15:0)+(upperWick>=.30?12:0)+(bearishClose?12:0)+(r>65?5:0);
+ if(shortScore>=60&&shortRsi&&shortMacd&&shortPrice){
+  out.push({name:"TEPE MOMENTUM DÖNÜŞÜ · SHORT ADAYI",direction:"AŞAĞI",confidence:Math.min(88,shortScore),timeframe:"15M",confirmation:"RSI YAVAŞLAMA + MACD HİSTOGRAM ZAYIFLAMASI",points:[{i:n-4,p:+rows.at(-4)[2],label:"Alış baskısı"},{i:n-1,p:hi,label:"Son tepe"},{i:n-1,p:price,label:"Aşağı kapanış"}],detail:"RSI yükselişi yavaşlıyor ve aşağı kıvrılıyor; MACD histogramı pozitif bölgede zayıflıyor; alış hacmi azalıyor.",entry:fmt(price),stopLoss:fmt(hi+atr*.35),trigger:fmt(lo),price:fmt(price),setupType:"MOMENTUM_TURN"});
+ }
+ return out;
+}
+
 async function analyze(id,t){
   const [h4,h1,m15]=await Promise.all([candles(id,"4H"),candles(id,"1H"),candles(id,"15m")]);
   const c=m15.c,v=m15.v,price=+t.last, e20=EMA(c,20),e50=EMA(c,50),e200=EMA(c,100);
@@ -227,7 +273,8 @@ async function analyze(id,t){
   }).map(p=>({...p,confirmation:"4H + 1H ONAYLI",target:fmt(p.direction.startsWith("YUKARI")?price+(price-(Math.min(...m15.rows.slice(-40).map(x=>+x[3])))):price-(Math.max(...m15.rows.slice(-40).map(x=>+x[2]))-price))}));
   const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const reversalPatterns=detectExtremeReversals(m15.rows,c,v,atr,trend1,trend4,bestSupport?.price,bestResistance?.price);
-  const patterns=[...reversalPatterns,...patternContinuations];
+  const momentumTurns=detectMomentumTurns(m15.rows,c,v,atr);
+  const patterns=[...momentumTurns,...reversalPatterns,...patternContinuations];
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
