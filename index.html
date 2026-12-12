@@ -46,6 +46,10 @@ function renderMomentum(results){
  const pct=document.createElement("b");pct.textContent=(x.change>0?"+":"")+x.change.toFixed(2)+"%";top.append(name,pct);card.append(top);
  const grid=document.createElement("div");grid.className="reversal-card-grid";const rsiDir=Number.isFinite(x.rsiDelta)?(x.rsiDelta>0.15?"YUKARI":x.rsiDelta<-.15?"AŞAĞI":"YATAY"):"—";
  [["15M RSI",x.rsiValue.toFixed(1)],["RSI YÖNÜ",rsiDir],["24S ARALIĞI",Number.isFinite(x.rangePos)?x.rangePos.toFixed(1)+"%":"—"],["FİYAT",fmtPrice(x.price)]].forEach(([k,v])=>{const d=document.createElement("div"),sm=document.createElement("small"),b=document.createElement("b");sm.textContent=k;b.textContent=v;d.append(sm,b);grid.append(d)});card.append(grid);
+ const az=x.almazov;const azBox=document.createElement("div");azBox.className="reversal-card-detail";
+ if(az&&az.side){azBox.textContent="ALMAZOV "+az.status+" · "+az.side+" | Giriş "+fmtPrice(az.entry)+" · SL "+fmtPrice(az.stopLoss)+" · TP1 "+fmtPrice(az.tp1)+" / TP2 "+fmtPrice(az.tp2)+" / TP3 "+fmtPrice(az.tp3)+" | "+(az.reason||"");}
+ else{azBox.textContent="ALMAZOV: BEKLE · 4H/1H yapı ve 15M BOS/Sweep teyidi bekleniyor.";}
+ card.append(azBox);
  const note=document.createElement("div");note.className="reversal-card-detail";note.textContent=side==="UP"?(x.rsiValue>=70&&rsiDir==="AŞAĞI"?"RSI şişmiş ve aşağı dönüyor: tepe/geri çekilme riski.":x.rsiValue>=65?"RSI yüksek: aşırı ısınma izlenmeli.":"Yükseliş ivmesi izleniyor."):(x.rsiValue<=30&&rsiDir==="YUKARI"?"RSI aşırı düşükten yukarı dönüyor: dip dönüşü adayı.":x.rsiValue<=35?"RSI çok düşük: satışın yorulması izlenmeli.":"Düşüş ivmesi izleniyor.");card.append(note);card.addEventListener("click",()=>openCoinChart(x));el.append(card)})};
  draw(rising,parsed.filter(x=>x.change>=3).sort((a,b)=>b.change-a.change),"UP");
  draw(falling,parsed.filter(x=>x.change<=-3).sort((a,b)=>a.change-b.change),"DOWN");
@@ -57,8 +61,8 @@ document.getElementById("scanNow").addEventListener("click",runScan);runScan();s
 let activeChartSetup=null, chartCandles=[], activeBar="15m";
 const chartModal=document.getElementById("coinChartModal");
 function openCoinChart(x){
- activeChartSetup={...x};activeBar="15m";
- document.getElementById("coinChartTitle").textContent=x.symbol+" · "+x.direction;
+ activeChartSetup={...x,...(x.almazov?.side?{direction:x.almazov.side,entry:x.almazov.entry,stopLoss:x.almazov.stopLoss,tp1:x.almazov.tp1,tp2:x.almazov.tp2,tp3:x.almazov.tp3}: {})};activeBar="15m";
+ document.getElementById("coinChartTitle").textContent=x.symbol+" · "+(x.almazov?.side?("ALMAZOV "+x.almazov.status+" "+x.almazov.side):x.direction);
  document.getElementById("coinChartSubtitle").textContent=x.pattern?(x.pattern.name+" · "+x.pattern.direction+" · "+x.pattern.confidence+"/100 · "+(x.pattern.setupType==="EXTREME_REVERSAL"?"TEPE/DİP DÖNÜŞ ADAYI · ":"")+x.pattern.detail):"OKX gerçek mum verisi · Tarama anında hesaplanan seviyeler";
  document.getElementById("coinChartModal").classList.add("open");
  document.body.style.overflow="hidden";
