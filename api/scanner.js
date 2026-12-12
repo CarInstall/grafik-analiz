@@ -222,9 +222,9 @@ async function analyze(id,t){
     const h4Confirmed=confirms(h4Patterns),h1Confirmed=confirms(h1Patterns);
     return trendOk&&h4Confirmed&&h1Confirmed;
   }).map(p=>({...p,confirmation:"4H + 1H ONAYLI",target:fmt(p.direction.startsWith("YUKARI")?price+(price-(Math.min(...m15.rows.slice(-40).map(x=>+x[3])))):price-(Math.max(...m15.rows.slice(-40).map(x=>+x[2]))-price))}));
+  const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const reversalPatterns=detectExtremeReversals(m15.rows,c,v,atr,trend1,trend4,bestSupport?.price,bestResistance?.price);
   const patterns=[...reversalPatterns,...patternContinuations];
-  const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
