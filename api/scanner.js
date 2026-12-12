@@ -117,7 +117,7 @@ function detectPatterns(rows,tf){
     if(h>=+r[i-1][2]&&h>=+r[i-2][2]&&h>=+r[i+1][2]&&h>=+r[i+2][2])highs.push({i:i+start,p:h});
     if(l<=+r[i-1][3]&&l<=+r[i-2][3]&&l<=+r[i+1][3]&&l<=+r[i+2][3])lows.push({i:i+start,p:l});
   }
-  const add=(name,direction,confidence,pts,detail,trigger)=>out.push({name,direction,confidence,timeframe:tf,points:pts,detail,trigger:fmt(trigger),price:fmt(last)});
+  const add=(name,direction,confidence,pts,detail,trigger)=>out.push({name,direction,confidence,timeframe:tf,points:pts.map(pt=>({...pt,t:Number.isFinite(+rows[pt.i]?.[0])?+rows[pt.i][0]:null})),detail,trigger:fmt(trigger),price:fmt(last)});
   const near=(a,b,k=.9)=>Math.abs(a.p-b.p)<=Math.max(atr*k,last*.007);
   const top3=highs.slice(-3),bot3=lows.slice(-3);
   // Double / triple tops and bottoms.
