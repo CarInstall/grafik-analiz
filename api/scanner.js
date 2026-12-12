@@ -280,6 +280,18 @@ async function analyze(id,t,oiMap,btcShock){
   const reversalPatterns=detectExtremeReversals(m15.rows,c,v,atr,trend1,trend4,bestSupport?.price,bestResistance?.price);
   const momentumTurns=detectMomentumTurns(m15.rows,c,v,atr);
   const patterns=[...momentumTurns,...reversalPatterns,...patternContinuations];
+  const reversalSignals=[
+    ...reversalPatterns,
+    ...momentumTurns,
+    ...detectExtremeReversals(h1.rows,h1.c,h1.v,ATR(h1.rows),trend1,trend4,bestSupport?.price,bestResistance?.price).map(p=>({...p,timeframe:"1H"})),
+    ...detectExtremeReversals(h4.rows,h4.c,h4.v,ATR(h4.rows),trend1,trend4,bestSupport?.price,bestResistance?.price).map(p=>({...p,timeframe:"4H"}))
+  ].map(p=>{
+    const side=p.direction==="AŞAĞI"?"SHORT":"LONG";
+    const structural=side==="SHORT"?(st.breakoutDown||st.retestDown):(st.breakoutUp||st.retestUp);
+    const aligned=side==="SHORT"?trend1==="DÜŞÜŞ"&&(trend4==="DÜŞÜŞ"||trend4==="KARMA"):trend1==="YÜKSELİŞ"&&(trend4==="YÜKSELİŞ"||trend4==="KARMA");
+    const confirmed=p.timeframe==="15M"&&structural&&aligned&&closedCandle;
+    return {...p,symbol:id.replace("-USDT-SWAP","USDT"),side,stage:confirmed?"ONAYLI DÖNÜŞ":"ERKEN ADAY",confirmed,trend1h:trend1,trend4h:trend4,entry:p.entry||fmt(price),signalTime:new Date(lastCandleTs).toISOString()};
+  });
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
   const bullish=c.at(-1)>m15.rows.at(-1)[1],bearish=!bullish;
@@ -365,6 +377,7 @@ async function analyze(id,t,oiMap,btcShock){
     quoteVolume:fmt(+t.volCcy24h||0),volumeConfirmed,openInterest:oi?fmt(oi.current):null,openInterestChangePct:fmt(openInterestChangePct),fundingRate:fmt(fundingRate),btcGuard,btcDropPct:btcShock?.dropPct??null,candleConfirmed,closedCandle,signalCandleTs:lastCandleTs,marketDataAt:new Date().toISOString(),cooldownBars:4,reasons:reasonList.slice(0,6),
     supportZone:bestSupport?{price:fmt(bestSupport.price),touches:bestSupport.touches,strength:bestSupport.strength,timeframes:bestSupport.timeframes,distancePct:fmt(supportDistance)}:null,
     patterns,
+    reversalSignals,
     resistanceZone:bestResistance?{price:fmt(bestResistance.price),touches:bestResistance.touches,strength:bestResistance.strength,timeframes:bestResistance.timeframes,distancePct:fmt(resistanceDistance)}:null,
     utBot:emaBull?"AL":emaBear?"SAT":"NÖTR",
     setupValid:signal.startsWith("GÜÇLÜ")&&aligned&&confirmedRetest&&riskReward>=1.5,confirmedRetest,confirmationStatus:confirmedRetest?"4H + 1H + 1G / HACİM / KAPANIŞ / RİSK ONAYLI":"KOŞULLAR BEKLENİYOR",confidence10:Number((score/10).toFixed(1)),dataFresh
@@ -398,6 +411,7 @@ export default async function handler(req,res){
       strongLongs:strong.filter(x=>x.side==="LONG").length,strongShorts:strong.filter(x=>x.side==="SHORT").length,
       results,
       patternRadar:results.flatMap(x=>(x.patterns||[]).map(p=>({...p,symbol:x.symbol,side:x.side,score:x.score}))),
+      reversalRadar:results.flatMap(x=>(x.reversalSignals||[]).map(p=>({...p,score:x.score,price:x.price}))).sort((a,b)=>b.confidence-a.confidence),
       btcShock,filters:{dailyEma:200,volumeRatioMin:1.3,minRiskReward:1.5,cooldownBars:4,closedCandlesOnly:true},
       updatedAt:new Date().toISOString(),errors:errors.slice(0,10),
       note:"GÜÇLÜ sinyal; 4H/1H trend uyumu, 15M kırılım/retest, hacim ve ADX teyidi gerektirir. Skor olasılık garantisi değildir."
