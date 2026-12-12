@@ -151,12 +151,13 @@ async function analyze(id,t){
     const down=p.direction==="AŞAĞI"||p.direction.startsWith("AŞAĞI ");
     if(!up&&!down)return false;
     const trendOk=up?(trend4==="YÜKSELİŞ"&&trend1==="YÜKSELİŞ"):(trend4==="DÜŞÜŞ"&&trend1==="DÜŞÜŞ");
-    const htfPattern=[...h4Patterns,...h1Patterns].some(q=>{
+    const confirms=(list)=>list.some(q=>{
       const qUp=q.direction==="YUKARI"||q.direction.startsWith("YUKARI ");
       const qDown=q.direction==="AŞAĞI"||q.direction.startsWith("AŞAĞI ");
       return (up&&qUp)||(down&&qDown);
     });
-    return trendOk&&htfPattern;
+    const h4Confirmed=confirms(h4Patterns),h1Confirmed=confirms(h1Patterns);
+    return trendOk&&h4Confirmed&&h1Confirmed;
   }).map(p=>({...p,confirmation:"4H + 1H ONAYLI",target:fmt(p.direction.startsWith("YUKARI")?price+(price-(Math.min(...m15.rows.slice(-40).map(x=>+x[3])))):price-(Math.max(...m15.rows.slice(-40).map(x=>+x[2]))-price))}));
   const bestSupport=supportZones[0]||null,bestResistance=resistanceZones[0]||null;
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
