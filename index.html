@@ -248,7 +248,7 @@ function drawRealChart(rows,setup){
   {name:"DESTEK",v:levelValue(setup.support),color:"#27c99a"},
   {name:"DİRENÇ",v:levelValue(setup.resistance),color:"#ff8b65"}
  ].filter(x=>x.v);
- const tfName=activeBar==="4H"?"4H":activeBar==="1H"?"1H":"15M";
+ const tfName=activeBar==="4h"?"4H":activeBar==="1h"?"1H":"15M";
  const candidates=Array.isArray(setup.autoPatterns)?setup.autoPatterns:[];
  const pattern=candidates.find(p=>p.timeframe===tfName)||((setup.pattern?.timeframe===tfName)?setup.pattern:null);
  const arrowTarget=levelValue(pattern?.trigger)||levelValue(pattern?.target)||levelValue(setup.tp1);
@@ -263,7 +263,7 @@ function drawRealChart(rows,setup){
  candles.forEach((c,i)=>{const xx=left+i*step+step/2,up=c.c>=c.o;ctx.strokeStyle=up?"#35d39a":"#ff5577";ctx.fillStyle=ctx.strokeStyle;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(xx,y(c.h));ctx.lineTo(xx,y(c.l));ctx.stroke();const yy=Math.min(y(c.o),y(c.c)),hh=Math.max(1,Math.abs(y(c.o)-y(c.c)));ctx.fillRect(xx-cw/2,yy,cw,hh)});
  // Draw pattern pivots by candle timestamp, avoiding incorrect index alignment.
  if(pattern&&Array.isArray(pattern.points)){
-  const maxGap=(activeBar==="4H"?4*60*60*1000:activeBar==="1H"?60*60*1000:15*60*1000)*1.1;
+  const maxGap=(activeBar==="4h"?4*60*60*1000:activeBar==="1h"?60*60*1000:15*60*1000)*1.1;
   const pts=pattern.points.filter(p=>Number.isFinite(+p.t)&&Number.isFinite(+p.p)).map(p=>{
    let best=0,dist=Infinity;candles.forEach((c,i)=>{const d=Math.abs(c.t-(+p.t));if(d<dist){dist=d;best=i}});
    return {...p,idx:best,matched:dist<=maxGap};
@@ -300,7 +300,7 @@ async function loadCoinChart(){
   const r=await fetch("/api/klines?symbol="+encodeURIComponent(symbol)+"&bar="+encodeURIComponent(activeBar),{cache:"no-store"});
   const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");
   chartCandles=d.data||[];drawRealChart(chartCandles,activeChartSetup);
-  status.textContent=chartCandles.length+" gerçek OKX "+activeBar+" mumu · "+((activeChartSetup.autoPatterns||[]).some(p=>p.timeframe===(activeBar==="4H"?"4H":activeBar==="1H"?"1H":"15M"))?"Sarı çizgiler seçili zaman dilimindeki otomatik formasyonu gösterir.":"Bu zaman diliminde net formasyon adayı yok; işlem seviyeleri korunmuştur.");
+  status.textContent=chartCandles.length+" gerçek OKX "+activeBar+" mumu · "+((activeChartSetup.autoPatterns||[]).some(p=>p.timeframe===(activeBar==="4h"?"4H":activeBar==="1h"?"1H":"15M"))?"Sarı çizgiler seçili zaman dilimindeki otomatik formasyonu gösterir.":"Bu zaman diliminde net formasyon adayı yok; işlem seviyeleri korunmuştur.");
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").innerHTML=[
    ["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
