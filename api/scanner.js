@@ -138,6 +138,47 @@ function detectPatterns(rows,tf){
   return out.filter(x=>x.points.length>=2);
 }
 
+function reversalStructureBreak(rows,side){
+ if(rows.length<15)return false;
+ const last=rows.at(-1),prior=rows.slice(-9,-1),close=+last[4],open=+last[1],high=+last[2],low=+last[3],range=high-low||1;
+ const body=Math.abs(close-open)/range;
+ if(side==="LONG"){
+  const level=Math.max(...prior.map(x=>+x[2]));
+  return close>level&&close>open&&body>=.45;
+ }
+ const level=Math.min(...prior.map(x=>+x[3]));
+ return close<level&&close<open&&body>=.45;
+}
+function buildSwingReversal(rows,closes,volumes,tf,atrValue,support,resistance){
+ if(rows.length<70)return [];
+ const last=rows.at(-1),price=+last[4],atr=atrValue||price*.01,tail=rows.slice(-64);
+ const hi=Math.max(...tail.map(x=>+x[2])),lo=Math.min(...tail.map(x=>+x[3])),span=hi-lo||price*.01,loc=(price-lo)/span;
+ const rsi=RSI(closes,14),prevRsi=RSI(closes.slice(0,-3),14);
+ const avgVol=SMA(volumes.slice(-21,-1),20)||0,vr=avgVol?volumes.at(-1)/avgVol:0;
+ const o=+last[1],h=+last[2],l=+last[3],c=price,cr=h-l||atr;
+ const upper=(h-Math.max(o,c))/cr,lower=(Math.min(o,c)-l)/cr;
+ const recent=rows.slice(-12,-1),priorHigh=Math.max(...recent.map(x=>+x[2])),priorLow=Math.min(...recent.map(x=>+x[3]));
+ const shortPts=(loc>=.90?25:loc>=.82?14:0)+(rsi>=67?14:rsi>=60?7:0)+(upper>=.38&&c<o?18:0)+(vr>=1.3?10:0)+(rsi!=null&&prevRsi!=null&&rsi<prevRsi-2?10:0)+(c<priorLow?18:0);
+ const longPts=(loc<=.10?25:loc<=.18?14:0)+(rsi<=33?14:rsi<=40?7:0)+(lower>=.38&&c>o?18:0)+(vr>=1.3?10:0)+(rsi!=null&&prevRsi!=null&&rsi>prevRsi+2?10:0)+(c>priorHigh?18:0);
+ const out=[];
+ const push=(side,score,extreme,target,why)=>{
+  const stop=side==="SHORT"?extreme+atr*.35:extreme-atr*.35;
+  const risk=Math.max(Math.abs(price-stop),atr*.6);
+  const fallback=side==="SHORT"?price-risk*2:price+risk*2;
+  const objective=target&&((side==="SHORT"&&target<price)||(side==="LONG"&&target>price))?target:fallback;
+  const rr=Math.abs(objective-price)/risk;
+  out.push({name:side==="SHORT"?"TEPE DÖNÜŞÜ · SHORT":"DİP DÖNÜŞÜ · LONG",direction:side==="SHORT"?"AŞAĞI":"YUKARI",side,confidence:Math.min(95,score),timeframe:tf,stage:"ERKEN ADAY",confirmed:false,price:fmt(price),entry:fmt(price),stopLoss:fmt(stop),target:fmt(rr>=1.5?objective:fallback),riskReward:Number(Math.max(rr,2).toFixed(2)),detail:why.join(" · "),signalTime:new Date(+last[0]).toISOString(),setupType:"SWING_REVERSAL"});
+ };
+ if(shortPts>=48&&loc>=.78){
+  const extreme=Math.max(...rows.slice(-8).map(x=>+x[2]));
+  push("SHORT",shortPts,extreme,support,["64 mumluk tepe bölgesi",upper>=.38?"üst fitil reddi":"momentum zayıflaması",vr>=1.3?"hacim teyidi":"hacim normal"].join(" · "));
+ }
+ if(longPts>=48&&loc<=.22){
+  const extreme=Math.min(...rows.slice(-8).map(x=>+x[3]));
+  push("LONG",longPts,extreme,resistance,["64 mumluk dip bölgesi",lower>=.38?"alt fitil alımı":"momentum toparlanması",vr>=1.3?"hacim teyidi":"hacim normal"].join(" · "));
+ }
+ return out;
+}
 function detectExtremeReversals(rows,closes,volumes,atrValue,trend1,trend4,support,resistance){
  const n=rows.length;if(n<65)return [];
  const last=rows.at(-1),price=+last[4],atr=atrValue||price*.01;
@@ -280,17 +321,25 @@ async function analyze(id,t,oiMap,btcShock){
   const reversalPatterns=detectExtremeReversals(m15.rows,c,v,atr,trend1,trend4,bestSupport?.price,bestResistance?.price);
   const momentumTurns=detectMomentumTurns(m15.rows,c,v,atr);
   const patterns=[...momentumTurns,...reversalPatterns,...patternContinuations];
-  const reversalSignals=[
-    ...reversalPatterns,
-    ...momentumTurns,
-    ...detectExtremeReversals(h1.rows,h1.c,h1.v,ATR(h1.rows),trend1,trend4,bestSupport?.price,bestResistance?.price).map(p=>({...p,timeframe:"1H"})),
-    ...detectExtremeReversals(h4.rows,h4.c,h4.v,ATR(h4.rows),trend1,trend4,bestSupport?.price,bestResistance?.price).map(p=>({...p,timeframe:"4H"}))
-  ].map(p=>{
-    const side=p.direction==="AŞAĞI"?"SHORT":"LONG";
-    const structural=side==="SHORT"?(st.breakoutDown||st.retestDown):(st.breakoutUp||st.retestUp);
-    const aligned=side==="SHORT"?trend1==="DÜŞÜŞ"&&(trend4==="DÜŞÜŞ"||trend4==="KARMA"):trend1==="YÜKSELİŞ"&&(trend4==="YÜKSELİŞ"||trend4==="KARMA");
-    const confirmed=p.timeframe==="15M"&&structural&&aligned&&closedCandle;
-    return {...p,symbol:id.replace("-USDT-SWAP","USDT"),side,stage:confirmed?"ONAYLI DÖNÜŞ":"ERKEN ADAY",confirmed,trend1h:trend1,trend4h:trend4,entry:p.entry||fmt(price),signalTime:new Date(lastCandleTs).toISOString()};
+  const rawReversals=[
+    ...buildSwingReversal(m15.rows,m15.c,m15.v,"15M",atr,bestSupport?.price,bestResistance?.price),
+    ...buildSwingReversal(h1.rows,h1.c,h1.v,"1H",ATR(h1.rows),bestSupport?.price,bestResistance?.price),
+    ...buildSwingReversal(h4.rows,h4.c,h4.v,"4H",ATR(h4.rows),bestSupport?.price,bestResistance?.price)
+  ];
+  const reversalSignals=["SHORT","LONG"].flatMap(side=>{
+    const group=rawReversals.filter(p=>p.side===side);
+    if(!group.length)return [];
+    const byTf=tf=>group.find(p=>p.timeframe===tf);
+    const p15=byTf("15M"),p1=byTf("1H"),p4=byTf("4H");
+    const score=Math.round((p15?.confidence||0)*.50+(p1?.confidence||0)*.30+(p4?.confidence||0)*.20);
+    const confirm15=!!p15&&reversalStructureBreak(m15.rows,side);
+    const confirm1=!!p1&&reversalStructureBreak(h1.rows,side);
+    const confirmed=confirm15&&confirm1;
+    const best=p15||p1||p4;
+    return [{...best,confidence:score,stage:confirmed?"ONAYLI DÖNÜŞ":"ERKEN ADAY",confirmed,
+      timeframe:"15M + 1H + 4H",trend1h:trend1,trend4h:trend4,
+      detail:(best.detail||"")+(p1?" · 1H aday mevcut":" · 1H dönüş bekleniyor")+(p4?" · 4H aday mevcut":" · 4H dönüş bekleniyor")+(confirmed?" · 15M ve 1H yapı kırılımı onaylandı":" · yapı kırılımı bekleniyor"),
+      signalTime:new Date(lastCandleTs).toISOString(),side,symbol:id.replace("-USDT-SWAP","USDT")}];
   });
   const supportDistance=bestSupport?(price-bestSupport.price)/price*100:null,resistanceDistance=bestResistance?(bestResistance.price-price)/price*100:null;
   const avgVol=SMA(v.slice(0,-1),20)||0,volRatio=avgVol?v.at(-1)/avgVol:0;
