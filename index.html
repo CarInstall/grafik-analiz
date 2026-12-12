@@ -133,29 +133,30 @@ function renderScanner(results){
  if(!visible.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=18;td.textContent="Tarama koşullarını sağlayan sinyal bulunamadı.";tr.appendChild(td);rows.appendChild(tr);const empty=document.createElement("div");empty.className="scan-card-empty";empty.textContent="Tarama koşullarını sağlayan parite bulunamadı.";cards.appendChild(empty)}
 }
 async function runScan(){
- if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="OKX USDT Perpetual pariteleri ve aktif sinyaller analiz ediliyor…";
+ if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="OKX'teki tüm aktif USDT perpetual pariteleri taranıyor…";
  try{
   const active=activeSetups.map(x=>x.symbol).join(",");
-  const r=await fetch(SCAN_API+(active?"?active="+encodeURIComponent(active):""),{cache:"no-store"});
-  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||(d.errors?.[0]?.error)||("Tarama sonucu üretilemedi (HTTP "+r.status+")"));
-  const results=d.results||[],bySymbol=new Map(results.map(x=>[x.symbol,x]));lastScanResults=results;
-  // Keep the original setup levels until the setup is objectively invalidated.
+  let offset=0,total=0,done=false,allResults=[],allPatterns=[],allReversals=[],failed=0,passes=0;
+  while(!done&&passes<250){
+   const params=new URLSearchParams({offset:String(offset),batchSize:"8"});if(active)params.set("active",active);
+   const r=await fetch(SCAN_API+"?"+params.toString(),{cache:"no-store"}),d=await r.json();
+   if(!r.ok||!d.ok)throw new Error(d.error||(d.errors?.[0]?.error)||("Tarama sonucu üretilemedi (HTTP "+r.status+")"));
+   total=d.universeTotal||total;failed+=d.failed||0;allResults.push(...(d.results||[]));allPatterns.push(...(d.patternRadar||[]));allReversals.push(...(d.reversalRadar||[]));
+   offset=d.nextOffset??(offset+(d.scanned||0));done=!!d.done||!d.scanned;passes++;
+   status.textContent="Tüm OKX vadeli pariteleri taranıyor… "+Math.min(offset,total)+" / "+total+" · "+allResults.length+" analiz";
+  }
+  if(!done)throw new Error("Tarama güvenlik sınırına ulaştı; tüm pariteler tamamlanamadı.");
+  const results=allResults.sort((a,b)=>b.score-a.score),bySymbol=new Map(results.map(x=>[x.symbol,x]));lastScanResults=results;
   activeSetups=activeSetups.filter(old=>{
-   const now=bySymbol.get(old.symbol);if(!now)return true;
-   const price=Number(now.price);old.lastPrice=now.price;old.lastChecked=Date.now();
+   const now=bySymbol.get(old.symbol);if(!now)return true;const price=Number(now.price);old.lastPrice=now.price;old.lastChecked=Date.now();
    const oppositeBreak=old.side==="LONG"?(now.marketEvent||"").includes("KIRILIM ↓")&&now.trend4h==="DÜŞÜŞ"&&now.trend1h==="DÜŞÜŞ":(now.marketEvent||"").includes("KIRILIM ↑")&&now.trend4h==="YÜKSELİŞ"&&now.trend1h==="YÜKSELİŞ";
-   if(endedByStop(old,price)||oppositeBreak)return false;
-   old.status=now.setupValid?"GÜÇLÜLÜK SÜRÜYOR":"AKTİF — TEYİT BEKLENİYOR";
-   return true;
+   if(endedByStop(old,price)||oppositeBreak)return false;old.status=now.setupValid?"GÜÇLÜLÜK SÜRÜYOR":"AKTİF — TEYİT BEKLENİYOR";return true;
   });
-  const known=new Set(activeSetups.map(x=>x.symbol));
-  const newlyConfirmed=results.filter(x=>x.setupValid&&x.confirmedRetest&&!known.has(x.symbol));
-  newlyConfirmed.forEach(x=>{
-   activeSetups.push({symbol:x.symbol,side:x.side,direction:x.direction,score:x.score,entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,support:x.support,resistance:x.resistance,lastPrice:x.price,createdAt:Date.now(),lastChecked:Date.now(),status:"KIRILIM + RETEST ONAYLI"});
-  });
+  const known=new Set(activeSetups.map(x=>x.symbol)),newlyConfirmed=results.filter(x=>x.setupValid&&x.confirmedRetest&&!known.has(x.symbol));
+  newlyConfirmed.forEach(x=>activeSetups.push({symbol:x.symbol,side:x.side,direction:x.direction,score:x.score,entry:x.entry,stopLoss:x.stopLoss,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,retestPrice:x.retestPrice,support:x.support,resistance:x.resistance,lastPrice:x.price,createdAt:Date.now(),lastChecked:Date.now(),status:"KIRILIM + RETEST ONAYLI"}));
   if(newlyConfirmed.length)speakConfirmedSetups(newlyConfirmed);
-  saveActive();renderStrong();renderScanner(results);renderPatternRadar(d.patternRadar||[],results);renderReversalRadar(d.reversalRadar||[]);
-  status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.analyzed||results.length)+" / "+(d.scanned||50)+" ana parite · Onaylı yeni sinyal: "+newlyConfirmed.length+" · Güçlü LONG: "+activeSetups.filter(x=>x.side==="LONG").length+" · Güçlü SHORT: "+activeSetups.filter(x=>x.side==="SHORT").length;
+  saveActive();renderStrong();renderScanner(results);renderPatternRadar(allPatterns,results);renderReversalRadar(allReversals);
+  status.textContent="Son tam tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+results.length+" / "+total+" parite analiz edildi · Hata: "+failed+" · Yeni onaylı: "+newlyConfirmed.length+" · Güçlü LONG: "+activeSetups.filter(x=>x.side==="LONG").length+" · Güçlü SHORT: "+activeSetups.filter(x=>x.side==="SHORT").length;
  }catch(e){status.textContent="OKX tarama hatası: "+e.message;const rows=document.getElementById("scanRows");rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=18;td.textContent="OKX canlı verisi alınamadı: "+e.message;tr.appendChild(td);rows.appendChild(tr)}
  finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
 }
