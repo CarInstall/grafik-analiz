@@ -1,0 +1,84 @@
+name: OKX Telegram Confirmed Retest Alerts
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: telegram-market-alerts
+  cancel-in-progress: false
+
+jobs:
+  scan-and-notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Restore sent-alert state
+        uses: actions/cache@v4
+        with:
+          path: .alert-state
+          key: okx-alert-state-${{ github.run_id }}
+          restore-keys: |
+            okx-alert-state-
+
+      - name: Scan OKX and send new confirmed signals
+        env:
+          SCANNER_URL: ${{ secrets.SCANNER_URL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$SCANNER_URL" || { echo "Missing SCANNER_URL secret"; exit 1; }
+          test -n "$TELEGRAM_BOT_TOKEN" || { echo "Missing TELEGRAM_BOT_TOKEN secret"; exit 1; }
+          test -n "$TELEGRAM_CHAT_ID" || { echo "Missing TELEGRAM_CHAT_ID secret"; exit 1; }
+          mkdir -p .alert-state
+          curl --fail --silent --show-error --max-time 180 "$SCANNER_URL" -o /tmp/scan.json
+          node <<'NODE'
+          const fs=require('fs');
+          const statePath='.alert-state/sent.json';
+          let sent={};
+          try{sent=JSON.parse(fs.readFileSync(statePath,'utf8'))}catch{}
+          const data=JSON.parse(fs.readFileSync('/tmp/scan.json','utf8'));
+          if(!data.ok)throw new Error(data.error||'Scanner returned no data');
+          const now=Date.now(),cutoff=now-24*60*60*1000;
+          for(const [k,t] of Object.entries(sent))if(!Number.isFinite(t)||t<cutoff)delete sent[k];
+          const candidates=(data.results||[]).filter(x=>x.setupValid===true&&x.confirmedRetest===true&&
+            Number(x.entry)>0&&Number(x.stopLoss)>0&&Number(x.tp1)>0);
+          const fresh=[];
+          for(const x of candidates){
+            const key=[x.symbol,x.side,Number(x.entry).toPrecision(10)].join('|');
+            if(!sent[key]){fresh.push(x);sent[key]=now;}
+          }
+          const fmt=v=>Number(v).toPrecision(8).replace(/0+$/,'').replace(/\\.$/,'');
+          (async()=>{
+            for(const x of fresh){
+              const side=x.side==='LONG'?'LONG 🟢':'SHORT 🔴';
+              const msg=[
+                '🚨 OKX KIRILIM + RETEST ONAYI',
+                x.symbol+' · '+side,
+                'Güven skoru: '+x.score+'/100',
+                'Giriş: '+fmt(x.entry),
+                'Stop: '+fmt(x.stopLoss),
+                'TP1: '+fmt(x.tp1),
+                'TP2: '+fmt(x.tp2),
+                'TP3: '+fmt(x.tp3),
+                '4H: '+x.trend4h+' | 1H: '+x.trend1h,
+                'Onay: '+x.confirmationStatus,
+                'Bu bir otomatik emir değildir; işlem öncesi seviyeleri kontrol et.'
+              ].join('\\n');
+              const r=await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{
+                method:'POST',headers:{'content-type':'application/json'},
+                body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:msg,disable_web_page_preview:true})
+              });
+              const j=await r.json();
+              if(!r.ok||!j.ok)throw new Error('Telegram sendMessage failed: '+JSON.stringify(j));
+              console.log('Sent alert:',x.symbol,x.side);
+            }
+            fs.writeFileSync(statePath,JSON.stringify(sent,null,2));
+            console.log('Analyzed:',data.analyzed,'confirmed:',candidates.length,'new alerts:',fresh.length);
+          })().catch(e=>{console.error(e);process.exit(1)});
+          NODE
