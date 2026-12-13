@@ -18,7 +18,10 @@ rsiShortMin = input.float(52, "SHORT RSI alt sınırı", minval=40, maxval=99, g
 
 g3 = "Stop / Hedef"
 atrLen = input.int(14, "ATR", minval=2, group=g3)
-stopAtr = input.float(1.5, "Stop ATR katsayısı", minval=0.25, step=0.25, group=g3)
+stopAtr = input.float(1.5, "Stop ATR katsayısı (yedek)", minval=0.25, step=0.25, group=g3)
+stopLookback = input.int(20, "Stop için önceki tepe/dip bar sayısı", minval=5, maxval=100, group=g3)
+minStopPct = input.float(2.0, "Minimum stop mesafesi (%)", minval=0.5, maxval=10, step=0.25, group=g3)
+labelOffset = input.int(20, "Sağdaki fiyat etiketlerinin uzaklığı", minval=5, maxval=100, group=g3)
 
 is15m = timeframe.isminutes and timeframe.multiplier == 15
 
@@ -59,8 +62,11 @@ plotshape(shortSignal, title="SHORT", style=shape.labeldown, location=location.a
 
 if longSignal
     entry = close
-    // LONG: stop her zaman girisin altinda kalir.
-    stop = math.min(entry - atr * stopAtr, entry - syminfo.mintick)
+    // LONG: stop onceki dip altinda ve girisin en az %2 altinda.
+    swingLow = ta.lowest(low[1], stopLookback)
+    stopBySwing = swingLow - math.max(atr * 0.1, syminfo.mintick)
+    stopByPercent = entry * (1 - minStopPct / 100)
+    stop = math.min(stopBySwing, stopByPercent)
     risk = entry - stop
     tp1 = entry + risk
     tp2 = entry + risk * 2
@@ -71,17 +77,20 @@ if longSignal
     line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
     line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
     line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
-    label.new(bar_index + 5, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
-    label.new(bar_index + 5, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
-    label.new(bar_index + 5, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
-    label.new(bar_index + 5, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
-    label.new(bar_index + 5, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
+    label.new(bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
+    label.new(bar_index + labelOffset, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
+    label.new(bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
+    label.new(bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
+    label.new(bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
     alert(makeMsg("LONG", entry, stop, tp1, tp2, tp3, longScore), alert.freq_once_per_bar_close)
 
 if shortSignal
     entry = close
-    // SHORT: stop her zaman girisin uzerinde kalir.
-    stop = math.max(entry + atr * stopAtr, entry + syminfo.mintick)
+    // SHORT: stop onceki tepe ustunde ve girisin en az %2 ustunde.
+    swingHigh = ta.highest(high[1], stopLookback)
+    stopBySwing = swingHigh + math.max(atr * 0.1, syminfo.mintick)
+    stopByPercent = entry * (1 + minStopPct / 100)
+    stop = math.max(stopBySwing, stopByPercent)
     risk = stop - entry
     tp1 = entry - risk
     tp2 = entry - risk * 2
@@ -92,11 +101,11 @@ if shortSignal
     line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
     line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
     line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
-    label.new(bar_index + 5, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
-    label.new(bar_index + 5, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
-    label.new(bar_index + 5, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
-    label.new(bar_index + 5, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
-    label.new(bar_index + 5, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
+    label.new(bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
+    label.new(bar_index + labelOffset, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
+    label.new(bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
+    label.new(bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
+    label.new(bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
     alert(makeMsg("SHORT", entry, stop, tp1, tp2, tp3, shortScore), alert.freq_once_per_bar_close)
 
 alertcondition(longSignal, title="Tepe-Dip LONG", message="Tepe-Dip Radar LONG")
