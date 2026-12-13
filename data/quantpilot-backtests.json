@@ -1,0 +1,121 @@
+{
+  "schema_version": 1,
+  "generated_at": "2026-12-14",
+  "source": "QuantPilot MCP",
+  "exchange": "binance",
+  "currency": "USDT",
+  "notes": {
+    "net_return": "Oran (0.30 = %30)",
+    "max_drawdown": "Negatif oran",
+    "win_rate": "Oran (0.89 = %89)",
+    "commission": "USDT",
+    "funding": "USDT; negatif değer maliyet",
+    "slippage": "USDT; PnL'ye dahil; sabit %0,05"
+  },
+  "results": [
+    {
+      "backtest_id": "c86d51ed-8ac4-4218-92bc-a783df2b2e20",
+      "symbol": "SOL/USDT:USDT",
+      "direction": "long",
+      "period": {
+        "from": "2025-01-01T00:00:00Z",
+        "to": "2026-01-01T00:00:00Z"
+      },
+      "strategy_parameters": {
+        "adx_min": 30,
+        "rsi_long_max": 40,
+        "rsi_short_min": 56,
+        "move_be": false
+      },
+      "initial_balance": 20,
+      "final_balance": 26.022413239608,
+      "net_return": 0.3011206619804,
+      "max_drawdown": -0.06552454148954834,
+      "profit_factor": 6.707857995008251,
+      "sharpe_ratio": 2.6579905120701453,
+      "win_rate": 0.8928571428571429,
+      "trade_count": 28,
+      "commission": 0.160855166575,
+      "funding": -0.028241243817,
+      "slippage": 0.12779035
+    },
+    {
+      "backtest_id": "a9349ede-d2b6-45da-bdb8-720e7b937cb1",
+      "symbol": "SOL/USDT:USDT",
+      "direction": "long",
+      "period": {
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2026-12-01T00:00:00Z"
+      },
+      "strategy_parameters": {
+        "adx_min": 30,
+        "rsi_long_max": 40,
+        "rsi_short_min": 56,
+        "move_be": false
+      },
+      "initial_balance": 20,
+      "final_balance": 20.853518387667,
+      "net_return": 0.04267591938335,
+      "max_drawdown": -0.05531760709433106,
+      "profit_factor": 1.4723356905525706,
+      "sharpe_ratio": 0.6285957910332962,
+      "win_rate": 0.6875,
+      "trade_count": 16,
+      "commission": 0.129039446375,
+      "funding": -0.015426915958,
+      "slippage": 0.11571525
+    },
+    {
+      "backtest_id": "0098a35c-42d7-4812-bcfd-b4fad36bf9ae",
+      "symbol": "SOL/USDT:USDT",
+      "direction": "short",
+      "period": {
+        "from": "2025-01-01T00:00:00Z",
+        "to": "2026-01-01T00:00:00Z"
+      },
+      "strategy_parameters": {
+        "adx_min": 25,
+        "rsi_long_max": 44,
+        "rsi_short_min": 56,
+        "move_be": false
+      },
+      "initial_balance": 20,
+      "final_balance": 20.093968705236,
+      "net_return": 0.0046984352618,
+      "max_drawdown": -0.2026504127753423,
+      "profit_factor": 1.0107468975546514,
+      "sharpe_ratio": 0.11868457528793933,
+      "win_rate": 0.6136363636363636,
+      "trade_count": 88,
+      "commission": 0.743761448025,
+      "funding": -0.040141496739,
+      "slippage": 0.68692835
+    },
+    {
+      "backtest_id": "ce483352-cbd1-48c4-bf71-f589b70decb6",
+      "symbol": "SOL/USDT:USDT",
+      "direction": "short",
+      "period": {
+        "from": "2026-01-01T00:00:00Z",
+        "to": "2026-12-01T00:00:00Z"
+      },
+      "strategy_parameters": {
+        "adx_min": 25,
+        "rsi_long_max": 44,
+        "rsi_short_min": 56,
+        "move_be": false
+      },
+      "initial_balance": 20,
+      "final_balance": 21.002715374183,
+      "net_return": 0.05013576870915,
+      "max_drawdown": -0.1270041820304517,
+      "profit_factor": 1.104074293790116,
+      "sharpe_ratio": 0.39327687607286044,
+      "win_rate": 0.6351351351351351,
+      "trade_count": 74,
+      "commission": 0.59769011715,
+      "funding": -0.000921348667,
+      "slippage": 0.5467906
+    }
+  ]
+}
