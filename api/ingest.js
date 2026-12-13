@@ -52,9 +52,27 @@ async function githubRequest(url, options = {}) {
 }
 module.exports = async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  if (req.method === "GET") {
+    const configured = {
+      QP_INGEST_SECRET: Boolean(process.env.QP_INGEST_SECRET),
+      GITHUB_TOKEN: Boolean(process.env.GITHUB_TOKEN)
+    };
+    const ready = configured.QP_INGEST_SECRET && configured.GITHUB_TOKEN;
+    res.setHeader("Allow", "GET, POST");
+    return res.status(200).json({
+      ok: true,
+      endpoint: "QuantPilot backtest aktarım servisi",
+      status: ready ? "ready_for_post" : "configuration_missing",
+      configured,
+      required_method: "POST",
+      message: ready
+        ? "Sunucu hazır. Backtest JSON dosyası bu adrese POST olarak gönderilmelidir; tarayıcıda GET ile veri aktarılmaz."
+        : "Vercel Production ortamında eksik değişkenleri ekleyip yeniden dağıtın."
+    });
+  }
   if (req.method !== "POST") {
-    res.setHeader("Allow", "POST");
-    return res.status(405).json({ ok: false, error: "Yalnızca POST desteklenir." });
+    res.setHeader("Allow", "GET, POST");
+    return res.status(405).json({ ok: false, error: "GET durum kontrolü, POST veri aktarımı içindir." });
   }
   const secret = process.env.QP_INGEST_SECRET;
   if (!secret || !process.env.GITHUB_TOKEN) {
