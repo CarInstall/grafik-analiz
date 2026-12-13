@@ -231,12 +231,12 @@ async function runBinanceRadar(){
  try{
   const [info,tickers]=await Promise.all([binanceJson("/fapi/v1/exchangeInfo"),binanceJson("/fapi/v1/ticker/24hr")]);
   const vols=new Map(tickers.map(t=>[t.symbol,+t.quoteVolume||0]));
-  const universe=info.symbols.filter(x=>x.status==="TRADING"&&x.contractType==="PERPETUAL"&&x.quoteAsset==="USDT"&&x.marginAsset==="USDT"&&!x.symbol.includes("_")).map(x=>({symbol:x.symbol,volume:vols.get(x.symbol)||0})).filter(x=>x.volume>0).sort((a,b)=>b.volume-a.volume);
+  const universe=info.symbols.filter(x=>x.status==="TRADING"&&x.contractType==="PERPETUAL"&&x.quoteAsset==="USDT"&&x.marginAsset==="USDT"&&!x.symbol.includes("_")).map(x=>({symbol:x.symbol,volume:vols.get(x.symbol)||0})).filter(x=>x.volume>0).sort((a,b)=>b.volume-a.volume).slice(0,100);
   const all=[],errors=[];let done=0;const workers=Array.from({length:4},async()=>{while(true){const idx=done;done++;if(idx>=universe.length)return;const item=universe[idx];try{all.push(await binanceAnalyze(item.symbol))}catch(e){errors.push(item.symbol+": "+e.message)}if(done%4===0||done>=universe.length)status.textContent="Binance taranıyor: "+Math.min(done,universe.length)+" / "+universe.length+" · "+all.length+" analiz · "+errors.length+" hata"}});
-  await Promise.all(workers);all.sort((a,b)=>b.score-a.score);const signals=all.filter(x=>x.side!=="BEKLE"),show=signals.length?signals:all.filter(x=>x.score>0).slice(0,30);
+  await Promise.all(workers);all.sort((a,b)=>b.score-a.score);const signals=all.filter(x=>x.side!=="BEKLE"),show=all;
   for(const x of show){const tr=document.createElement("tr");[x.symbol,x.side,x.score,x.price,x.rsi,x.trend4h,x.structure1h,x.sweep15m,x.entry,x.stop,x.tp1,x.tp2,x.tp3].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===1)td.style.fontWeight="700";tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Canlı Binance grafiğini aç";tr.addEventListener("click",()=>openCoinChart({symbol:x.symbol,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,exchange:"BINANCE"}));body.appendChild(tr)}
   if(!show.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama tamamlandı; sinyal koşulları oluşmadı.";tr.appendChild(td);body.appendChild(tr)}
-  status.textContent="Tamamlandı: "+all.length+" / "+universe.length+" parite · LONG/SHORT: "+signals.length+" · Veri hatası: "+errors.length+" · "+new Date().toLocaleTimeString("tr-TR");
+  status.textContent="Tamamlandı: ilk 100 hacimli pariteden "+all.length+" / "+universe.length+" analiz · LONG/SHORT: "+signals.length+" · Veri hatası: "+errors.length+" · "+new Date().toLocaleTimeString("tr-TR");
   if(errors.length)status.textContent+=" · İlk hata: "+errors[0];
  }catch(e){status.textContent="Binance tarama hatası: "+e.message}
  finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="BINANCE'İ TARA"}
@@ -245,6 +245,7 @@ document.getElementById("binanceRadarStart").addEventListener("click",runBinance
 setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a.checked&&!document.hidden)runBinanceRadar()},300000);
 let activeChartSetup=null, chartCandles=[], activeBar="15m";
 const chartModal=document.getElementById("coinChartModal");
+let liveChartRefresh=null;
 function openCoinChart(x){
  activeChartSetup={...x};activeBar="15m";
  document.getElementById("coinChartTitle").textContent=x.symbol+" · "+x.direction;
@@ -253,8 +254,10 @@ function openCoinChart(x){
  document.body.style.overflow="hidden";
  document.querySelectorAll("[data-bar]").forEach(b=>b.classList.toggle("selected",b.dataset.bar===activeBar));
  loadCoinChart();
+ if(liveChartRefresh)clearInterval(liveChartRefresh);
+ liveChartRefresh=setInterval(()=>{if(chartModal.classList.contains("open"))loadCoinChart()},15000);
 }
-function closeCoinChart(){chartModal.classList.remove("open");document.body.style.overflow="";}
+function closeCoinChart(){if(liveChartRefresh){clearInterval(liveChartRefresh);liveChartRefresh=null;}chartModal.classList.remove("open");document.body.style.overflow="";}
 document.getElementById("closeCoinChart").addEventListener("click",closeCoinChart);
 chartModal.addEventListener("click",e=>{if(e.target===chartModal)closeCoinChart()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeCoinChart()});
@@ -336,7 +339,7 @@ async function loadCoinChart(){
    const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");rows=d.data||[];
   }
   chartCandles=rows;drawRealChart(chartCandles,activeChartSetup);
-  status.textContent=chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Son mum canlı güncellenir.";
+  status.textContent=chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Grafik 15 saniyede bir yenilenir.";
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").innerHTML=[
    ["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
