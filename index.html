@@ -91,6 +91,15 @@ footer{color:#7385a4}
   <a href="https://app.quantpilot.com/strategy" target="_blank" rel="noopener noreferrer" style="display:inline-block;text-decoration:none;background:#263b5e;color:#fff;border-radius:9px;padding:12px 16px;font-weight:bold">STRATEJİ MERKEZİ ↗</a>
  </div>
  <div class="status" id="qpIntegrationNote">Sonraki teknik adım: QuantPilot'un Vercel sunucu tarafında desteklediği OAuth / MCP istemci yetkilendirmesini doğrulamak. Tarayıcıya gizli anahtar yerleştirilmeyecek.</div>
+ <div class="scan-actions" style="margin-top:12px">
+  <button id="qpCheckConnection" type="button">QUANTPILOT BAĞLANTISINI KONTROL ET</button>
+  <button id="qpLoadBacktests" type="button">BACKTEST SONUÇLARINI YÜKLE</button>
+ </div>
+ <div class="status" id="qpLiveStatus">Bağlantı henüz kontrol edilmedi.</div>
+ <div class="scanner-wrap" style="margin-top:12px">
+  <table class="scanner-table"><thead><tr><th>BACKTEST / STRATEJİ</th><th>DURUM</th><th>NET GETİRİ</th><th>MAKS. DÜŞÜŞ</th><th>PROFIT FACTOR</th><th>İŞLEM</th></tr></thead>
+  <tbody id="qpBacktestRows"><tr><td colspan="6">QuantPilot bağlantısı bekleniyor.</td></tr></tbody></table>
+ </div>
  <p class="hint">Not: Claude veya ChatGPT içindeki MCP bağlantısı, bu web sitesine otomatik olarak aktarılmaz. Sunucu tarafı yetkilendirme tamamlanmadan backtest sonuçları bu panelde gösterilemez.</p>
 </section>
 
@@ -485,4 +494,41 @@ async function loadCoinChart(){
 window.addEventListener("resize",()=>{if(chartCandles.length&&activeChartSetup)drawRealChart(chartCandles,activeChartSetup)});
 
 
+
+async function qpPanelRequest(action){
+ const status=document.getElementById("qpLiveStatus");
+ status.textContent="QuantPilot ile güvenli sunucu bağlantısı deneniyor…";
+ const response=await fetch("/api/quantpilot?action="+encodeURIComponent(action),{cache:"no-store"});
+ const data=await response.json();
+ if(!response.ok||!data.ok)throw new Error(data.error||"Bağlantı başarısız");
+ return data;
+}
+document.getElementById("qpCheckConnection")?.addEventListener("click",async()=>{
+ const state=document.getElementById("qpConnectionState"),status=document.getElementById("qpLiveStatus");
+ try{
+  const d=await qpPanelRequest("status");
+  state.textContent="BAĞLI · "+d.tools.length+" ARAÇ";state.className="long";
+  status.textContent="QuantPilot MCP bağlantısı başarılı. Salt okunur araçlar listelendi: "+d.tools.map(t=>t.name).join(", ");
+ }catch(e){
+  state.textContent="BAĞLANTI BEKLİYOR";state.className="wait";status.textContent=e.message;
+ }
+});
+document.getElementById("qpLoadBacktests")?.addEventListener("click",async()=>{
+ const status=document.getElementById("qpLiveStatus"),body=document.getElementById("qpBacktestRows");
+ body.innerHTML="<tr><td colspan='6'>Backtest kayıtları alınıyor…</td></tr>";
+ try{
+  const d=await qpPanelRequest("backtests");
+  const raw=d.data;const rows=Array.isArray(raw)?raw:(raw?.backtests||raw?.items||raw?.results||[]);
+  if(!rows.length){body.innerHTML="<tr><td colspan='6'>Bağlantı başarılı; list_backtests yanıtında gösterilecek kayıt bulunamadı. Ham yanıt biçimi ayrıca incelenmeli.</td></tr>";status.textContent="QuantPilot bağlantısı kuruldu; backtest listesi boş veya farklı biçimde döndü.";return;}
+  body.replaceChildren();
+  for(const r of rows){
+   const tr=document.createElement("tr");
+   const m=r.metrics||r.result||r;
+   const vals=[r.label||r.name||r.strategy_name||r.id||"Backtest",r.status||r.state||"—",m.net_return??m.total_return??m.return??"—",m.max_drawdown??m.maxDrawdown??"—",m.profit_factor??m.profitFactor??"—",m.closed_trade_count_estimate??m.trade_count??m.trades_count??"—"];
+   vals.forEach(v=>{const td=document.createElement("td");td.textContent=String(v);tr.appendChild(td)});
+   body.appendChild(tr);
+  }
+  status.textContent="Backtest kayıtları yüklendi: "+rows.length;
+ }catch(e){body.innerHTML="<tr><td colspan='6'>"+String(e.message).replace(/[<>]/g,"")+"</td></tr>";status.textContent=e.message;}
+});
 </script></body></html>
