@@ -250,7 +250,7 @@ async function runBinanceRadar(){
 }
 document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
 setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a.checked&&!document.hidden)runBinanceRadar()},300000);
-\nlet activeChartSetup=null, chartCandles=[], activeBar="15m";
+let activeChartSetup=null, chartCandles=[], activeBar="15m";
 const chartModal=document.getElementById("coinChartModal");
 function openCoinChart(x){
  activeChartSetup={...x};activeBar="15m";
