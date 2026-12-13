@@ -275,7 +275,7 @@ async function runBinanceRadar(){
  binanceRadarBusy=true;
  const btn=document.getElementById("binanceRadarStart"),status=document.getElementById("binanceRadarStatus"),body=document.getElementById("binanceRadarRows");
  btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="Binance USDT-M pariteleri alınıyor…";updateTerminalOverview([],"TARANIYOR");
- let scanned=0,total=0,signals=0,errors=0,offset=0,passes=0;
+ let scanned=0,total=0,signals=0,errors=0,offset=0,passes=0,allResults=[];
  try{
   let done=false;
   while(!done&&passes<30){
@@ -283,7 +283,7 @@ async function runBinanceRadar(){
    const d=await r.json();
    if(!r.ok||!d.ok)throw new Error(d.error||"API yanıt vermedi (HTTP "+r.status+")");
    total=d.universeTotal||total;scanned+=d.scanned||0;errors+=d.errors?.length||0;offset=d.nextOffset??(offset+(d.scanned||0));done=!!d.done||!d.scanned;passes++;
-   const batch=d.results||[];
+   const batch=d.results||[];allResults.push(...batch);
    signals+=batch.filter(x=>x.side==="LONG"||x.side==="SHORT").length;
    for(const x of batch){
     const tr=document.createElement("tr"),vals=[x.symbol,x.side,x.side==="BEKLE"?"—":"UT BOT + GODMODE",x.price,x.godmode?.value,x.godmode?.supportLow,x.godmode?.resistanceHigh,x.godmode?.breakoutConfirmed?"KIRILIM ONAYLI":"—",x.entry,x.stop,x.tp1,x.tp2,x.tp3];
@@ -295,7 +295,7 @@ async function runBinanceRadar(){
   if(!done)throw new Error("Tarama tamamlanamadı; güvenlik sınırına ulaşıldı.");
   if(!body.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Hiçbir parite analiz edilemedi. API hata ayrıntılarını kontrol et.";tr.appendChild(td);body.appendChild(tr)}
   status.textContent="Tamamlandı: "+scanned+" / "+total+" parite · LONG/SHORT: "+signals+" · Veri hatası: "+errors+" · "+new Date().toLocaleTimeString("tr-TR");
-  const all=[...body.children].map(()=>null);updateTerminalOverview(all,"UT BOT + GODMODE");
+  updateTerminalOverview(allResults,"UT BOT + GODMODE");
  }catch(e){
   status.textContent="Tarama hatası: "+e.message;
   const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama durdu: "+e.message;tr.appendChild(td);body.appendChild(tr);
