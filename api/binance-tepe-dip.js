@@ -107,6 +107,25 @@ function godmode(rows,benchmark){
   }
   return{gm:gm[n-1],...last,history};
 }
+async function baseCandidate(symbol){
+ const [r4,r1,r15]=await Promise.all([candles(symbol,"4h",210),candles(symbol,"1h",220),candles(symbol,"15m",60)]);
+ if(r4.length<200||r1.length<50||r15.length<21)throw new Error("MTF aday taraması için yetersiz mum");
+ const c4=r4.map(x=>x.c),c1=r1.map(x=>x.c),c15=r15.map(x=>x.c);
+ const e4=emaSeries(c4,200).at(-1),e1=emaSeries(c1,50).at(-1),e1_200=emaSeries(c1,200).at(-1),rv=rsiSeries(c15,14).at(-1);
+ const last=r15.at(-1),prior=r15.slice(-21,-1),priorLow=Math.min(...prior.map(x=>x.l)),priorHigh=Math.max(...prior.map(x=>x.h));
+ const sweepDown=last.l<priorLow&&last.c>priorLow,sweepUp=last.h>priorHigh&&last.c<priorHigh;
+ const bull=last.c>last.o,bear=last.c<last.o,trendLong=c4.at(-1)>e4,trendShort=c4.at(-1)<e4,structureLong=c1.at(-1)>e1,structureShort=c1.at(-1)<e1;
+ const longScore=(trendLong?30:0)+(structureLong?25:0)+(sweepDown?25:0)+(bull?10:0)+(rv<=48?10:0);
+ const last1=r1.at(-1),prev1=r1.at(-2),ema200Reject=!!(e1_200&&last1.h>=e1_200*.997&&last1.c<e1_200&&last1.c<last1.o);
+ const bearishEngulf=!!(prev1&&prev1.c>prev1.o&&last1.c<last1.o&&last1.o>=prev1.c&&last1.c<=prev1.o);
+ const priorResistance=Math.max(...r1.slice(-25,-1).map(x=>x.h)),resistanceReject=last1.h>=priorResistance*.997&&last1.c<priorResistance,rejection15m=last.c<last.o&&last.c<r15.at(-2).l;
+ const rejectionScore=(bearishEngulf?25:0)+(ema200Reject?25:0)+(resistanceReject?20:0)+(rejection15m?15:0)+(trendShort?10:0)+(structureShort?5:0);
+ const shortScore=Math.max((trendShort?30:0)+(structureShort?25:0)+(sweepUp?25:0)+(bear?10:0)+(rv>=52?10:0),rejectionScore);
+ let side="BEKLE",score=Math.max(longScore,shortScore);
+ if(trendLong&&structureLong&&sweepDown&&bull&&rv<=48&&longScore>=70)side="LONG";
+ if((trendShort&&structureShort&&sweepUp&&bear&&rv>=52&&shortScore>=70)||(bearishEngulf&&ema200Reject&&resistanceReject&&rejectionScore>=70))side="SHORT";
+ return{side,score,r15,last};
+}
 function analyzeSetup(symbol,rows,benchmark){
   const u=utBot(rows),g=godmode(rows,benchmark),i=rows.length-1,prev=rows[i-1],bar=rows[i],round=x=>x==null||!Number.isFinite(x)?null:Number(x.toPrecision(8));
   const buffer=Math.max((u.atr||0)*0.1,bar.c*0.0001);
@@ -138,9 +157,28 @@ function analyzeSetup(symbol,rows,benchmark){
   return{symbol,side,reason:side==="BEKLE"?"UT Bot sinyali ve Godmode bölge kırılımı aynı mumda doğrulanmadı":null,score:side==="BEKLE"?0:100,price:round(bar.c),entry:round(entry),stop:round(stop),tp1:round(tp1),tp2:round(tp2),risk:round(risk),riskRewardTargets:[1.5,2],utBotSide:u.side,utBotBuy:u.buy,utBotSell:u.sell,utBotTrailingStop:round(u.trailingStop),atr:round(u.atr),godmode:{benchmark:"BTCUSDT proxy (TradingView CRYPTOCAP:BTC yerine)",value:round(g.gm),supportHigh:round(g.supportHigh),supportLow:round(g.supportLow),resistanceHigh:round(g.resistanceHigh),resistanceLow:round(g.resistanceLow),bothHigh:round(g.bothHigh),bothLow:round(g.bothLow),breakoutConfirmed:side!=="BEKLE"},keyvalue:3,atrPeriod:10,timeframe:"15m",candleTime:bar.t,updatedAt:new Date().toISOString()};
 }
 async function analyze(symbol,benchmark){
-  const rows=await candles(symbol);
-  if(rows.length<100||benchmark.length<100)throw new Error("Godmode/UT Bot için yetersiz mum verisi");
-  return analyzeSetup(symbol,rows,benchmark);
+ const candidate=await baseCandidate(symbol);
+ if(candidate.side==="BEKLE")return{symbol,side:"BEKLE",score:candidate.score,price:candidate.last.c,reason:"Ön taramada LONG/SHORT adayı yok"};
+ const rows=candidate.r15;
+ if(rows.length<100||benchmark.length<100)throw new Error("Godmode/UT Bot için yetersiz mum verisi");
+ const u=utBot(rows),g=godmode(rows,benchmark),i=rows.length-1,bar=rows[i],round=x=>x==null||!Number.isFinite(x)?null:Number(x.toPrecision(8));
+ // UT Bot confirmation is directional state, not a requirement for a fresh crossover on this exact candle.
+ const utConfirmed=candidate.side==="LONG"?(u.position===1&&bar.c>u.trailingStop):(u.position===-1&&bar.c<u.trailingStop);
+ // Godmode confirmation: LONG from its oversold/support regime; SHORT from its overbought/resistance regime.
+ const godmodeConfirmed=candidate.side==="LONG"?(g.gm!=null&&g.gm<30&&g.supportLow!=null):(g.gm!=null&&g.gm>70&&g.resistanceHigh!=null);
+ const side=utConfirmed&&godmodeConfirmed?candidate.side:"BEKLE";
+ let entry=null,stop=null,tp1=null,tp2=null,tp3=null,risk=null;
+ if(side==="LONG"){
+  entry=bar.c;const floors=[g.supportLow,g.bothLow].filter(x=>x!=null&&x<entry);
+  stop=(floors.length?Math.min(...floors):u.trailingStop)-Math.max((u.atr||0)*.1,entry*.0001);
+  risk=entry-stop;if(risk>0){tp1=entry+risk*1.5;tp2=entry+risk*2;tp3=entry+risk*2.5;}
+ }else if(side==="SHORT"){
+  entry=bar.c;const ceilings=[g.resistanceHigh,g.bothHigh].filter(x=>x!=null&&x>entry);
+  stop=(ceilings.length?Math.max(...ceilings):u.trailingStop)+Math.max((u.atr||0)*.1,entry*.0001);
+  risk=stop-entry;if(risk>0){tp1=entry-risk*1.5;tp2=entry-risk*2;tp3=entry-risk*2.5;}
+ }
+ if(side!=="BEKLE"&&!(risk>0))return{symbol,side:"BEKLE",score:candidate.score,price:round(bar.c),reason:"Godmode/UT Bot stop mesafesi geçersiz",candidateSide:candidate.side};
+ return{symbol,side,score:side?candidate.score:0,candidateSide:candidate.side,price:round(bar.c),entry:round(entry),stop:round(stop),tp1:round(tp1),tp2:round(tp2),tp3:round(tp3),utBotSide:u.side,utBotConfirmed:utConfirmed,utBotTrailingStop:round(u.trailingStop),godmodeConfirmed,godmode:{benchmark:"BTCUSDT proxy",value:round(g.gm),supportHigh:round(g.supportHigh),supportLow:round(g.supportLow),resistanceHigh:round(g.resistanceHigh),resistanceLow:round(g.resistanceLow),bothHigh:round(g.bothHigh),bothLow:round(g.bothLow)},timeframe:"15m",candleTime:bar.t,updatedAt:new Date().toISOString(),reason:side?null:"Aday sinyal var; UT Bot veya Godmode onayı yok"};
 }
 export default async function handler(req,res){
   res.setHeader("Access-Control-Allow-Origin","*");res.setHeader("Access-Control-Allow-Methods","GET, OPTIONS");res.setHeader("Access-Control-Allow-Headers","Content-Type");res.setHeader("Cache-Control","no-store");
@@ -158,6 +196,6 @@ export default async function handler(req,res){
     const batch=await Promise.all(selected.map(async x=>{try{return await analyze(x.symbol,benchmark)}catch(e){errors.push({symbol:x.symbol,error:e.message});return null}}));
     results.push(...batch.filter(Boolean));
     results.sort((a,b)=>b.score-a.score);
-    return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"UT Bot + Godmode 4.0.2",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{utBot:"Original UT Bot v4 logic, keyvalue=3, ATR=10",godmode:"Godmode 4.0.2 defaults: channel=9, average=26, short=13, count=5, smoothing=false",benchmark:"BTCUSDT proxy for CRYPTOCAP:BTC",timeframe:"15m",entry:"UT Bot crossover AND confirmed Godmode zone break on same closed candle",stop:"Beyond opposite Godmode zone with 0.10 ATR buffer",targets:"Godmode zones; minimum 1.5R and 2R",closedCandlesOnly:true},updatedAt:new Date().toISOString()});
+    return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"UT Bot + Godmode 4.0.2",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{utBot:"Original UT Bot v4 logic, keyvalue=3, ATR=10",godmode:"Godmode 4.0.2 defaults: channel=9, average=26, short=13, count=5, smoothing=false",benchmark:"BTCUSDT proxy for CRYPTOCAP:BTC",timeframe:"15m",entry:"Önce eski radar LONG/SHORT adayını bulur; ardından UT Bot yönü ve Godmode rejimi aynı yönü onaylarsa sinyal verir",stop:"Beyond opposite Godmode zone with 0.10 ATR buffer",targets:"1.5R, 2R, 2.5R; stop Godmode karşı bölgesi veya UT Bot trailing stop",closedCandlesOnly:true},updatedAt:new Date().toISOString()});
   }catch(e){return res.status(502).json({ok:false,error:e.message||"Binance bağlantı hatası"});}
 }
