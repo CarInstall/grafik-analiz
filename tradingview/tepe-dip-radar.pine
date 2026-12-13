@@ -54,10 +54,25 @@ bullCandle = close > open
 bearCandle = close < open
 
 longScore = (trendLong ? 30 : 0) + (structureLong ? 25 : 0) + (sweepDown ? 25 : 0) + (bullCandle ? 10 : 0) + (rsi <= rsiLongMax ? 10 : 0)
-shortScore = (trendShort ? 30 : 0) + (structureShort ? 25 : 0) + (sweepUp ? 25 : 0) + (bearCandle ? 10 : 0) + (rsi >= rsiShortMin ? 10 : 0)
+
+// Mevcut SHORT puanına 1H EMA200/direnç reddi ve ayı yutan mum eklenir.
+// Üst zaman diliminde yalnızca kapanmış mumlar kullanılır.
+[o1, c1last, h1, o1prev, c1prev, resistance1h, ema200_1h] = request.security(syminfo.tickerid, "60",
+     [open[1], close[1], high[1], open[2], close[2], ta.highest(high, 24)[2], ta.ema(close, 200)[1]],
+     barmerge.gaps_off, barmerge.lookahead_on)
+bearishEngulf1h = c1prev > o1prev and c1last < o1 and c1last <= o1prev and o1 >= c1prev
+ema200Reject1h = h1 >= ema200_1h * 0.997 and c1last < ema200_1h and c1last < o1
+resistanceReject1h = h1 >= resistance1h * 0.997 and c1last < resistance1h
+rejection15m = close < open and close < low[1]
+rejectionScore = (bearishEngulf1h ? 25 : 0) + (ema200Reject1h ? 25 : 0) +
+     (resistanceReject1h ? 20 : 0) + (rejection15m ? 15 : 0) +
+     (trendShort ? 10 : 0) + (structureShort ? 5 : 0)
+baseShortScore = (trendShort ? 30 : 0) + (structureShort ? 25 : 0) +
+     (sweepUp ? 25 : 0) + (bearCandle ? 10 : 0) + (rsi >= rsiShortMin ? 10 : 0)
+shortScore = math.max(baseShortScore, rejectionScore)
 
 longSignal = is15m and barstate.isconfirmed and trendLong and structureLong and sweepDown and bullCandle and rsi <= rsiLongMax and longScore >= minScore
-shortSignal = is15m and barstate.isconfirmed and trendShort and structureShort and sweepUp and bearCandle and rsi >= rsiShortMin and shortScore >= minScore
+shortSignal = is15m and barstate.isconfirmed and ((trendShort and structureShort and sweepUp and bearCandle and rsi >= rsiShortMin and baseShortScore >= minScore) or (bearishEngulf1h and ema200Reject1h and resistanceReject1h and rejectionScore >= minScore))
 
 // Yalnizca en son sinyalin emir seviyelerini tut.
 var line entryLine = na
@@ -85,7 +100,7 @@ clearLevels() =>
 
 fmt(x) => str.tostring(x, format.mintick)
 makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
-    '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure + 15M liquidity sweep","score":' + str.tostring(score) + '}'
+    '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure/EMA200 rejection + bearish engulfing + 15M confirmation","score":' + str.tostring(score) + '}'
 
 
 // Onaylanmış pivotlardan otomatik destek/direnç seviyeleri.
