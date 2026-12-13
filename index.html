@@ -256,8 +256,7 @@ function openCoinChart(x){
  document.body.style.overflow="hidden";
  document.querySelectorAll("[data-bar]").forEach(b=>b.classList.toggle("selected",b.dataset.bar===activeBar));
  loadCoinChart();
- if(liveChartRefresh)clearInterval(liveChartRefresh);
- liveChartRefresh=setInterval(()=>{if(chartModal.classList.contains("open"))loadCoinChart()},15000);
+ if(liveChartRefresh){clearInterval(liveChartRefresh);liveChartRefresh=null;}
 }
 function closeCoinChart(){if(liveChartRefresh){clearInterval(liveChartRefresh);liveChartRefresh=null;}chartModal.classList.remove("open");document.body.style.overflow="";}
 function hasTradeLevels(x){return !!(x&&String(x.side||x.direction||"").toUpperCase().includes("LONG")||x&&String(x.side||x.direction||"").toUpperCase().includes("SHORT"))&&[x.entry??x.price,x.stopLoss??x.stop,x.tp1,x.tp2,x.tp3].some(v=>levelValue(v));}
@@ -292,7 +291,7 @@ function drawRealChart(rows,setup){
  let min=Math.min(...candles.map(x=>x.l),...levels.map(x=>x.v),...(arrowTarget?[arrowTarget]:[]));
  let max=Math.max(...candles.map(x=>x.h),...levels.map(x=>x.v),...(arrowTarget?[arrowTarget]:[]));
  const pad=(max-min)*.09||Math.abs(max)*.002||1;min-=pad;max+=pad;
- const left=82,right=198,top=22,bottom=34,plotW=W-left-right,plotH=H-top-bottom;
+ const left=82,right=174,top=22,bottom=34,plotW=W-left-right,plotH=H-top-bottom;
  const y=v=>top+(max-v)/(max-min)*plotH;
  ctx.font="11px Arial";ctx.textAlign="right";ctx.textBaseline="middle";
  for(let i=0;i<=5;i++){const val=max-(max-min)*i/5,yy=y(val);ctx.strokeStyle="#1d2a40";ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(W-right,yy);ctx.stroke();ctx.fillStyle="#9aabc4";ctx.fillText(val.toPrecision(7),left-8,yy)}
@@ -326,7 +325,7 @@ function drawRealChart(rows,setup){
  labels.forEach((l,i)=>{l.labelY=Math.max(minLabel,l.labelY,i?labels[i-1].labelY+minGap:minLabel)});
  if(labels.length&&labels.at(-1).labelY>maxLabel){labels.at(-1).labelY=maxLabel;for(let i=labels.length-2;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,labels[i+1].labelY-minGap)}
  if(labels.length&&labels[0].labelY<minLabel){labels[0].labelY=minLabel;for(let i=1;i<labels.length;i++)labels[i].labelY=Math.max(labels[i].labelY,labels[i-1].labelY+minGap)}
- labels.forEach(l=>{ctx.save();ctx.font="bold 10px Arial";ctx.textAlign="left";ctx.textBaseline="middle";const text=l.name+" "+fmtPrice(l.v),tw=ctx.measureText(text).width+12;ctx.fillStyle=l.color;ctx.fillRect(W-right+5,l.labelY-8,tw,16);ctx.fillStyle="#07101d";ctx.fillText(text,W-right+11,l.labelY);if(Math.abs(l.labelY-l.actualY)>3){ctx.strokeStyle=l.color;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(W-right,l.actualY);ctx.lineTo(W-right+3,l.labelY);ctx.stroke()}ctx.restore()});
+ labels.forEach(l=>{ctx.save();ctx.font="bold 12px Arial";ctx.textAlign="left";ctx.textBaseline="middle";const text=l.name+"  "+fmtPrice(l.v),tw=Math.min(right-10,ctx.measureText(text).width+16),x=W-right+5;ctx.fillStyle=l.color;ctx.fillRect(x,l.labelY-10,tw,20);ctx.fillStyle="#07101d";ctx.fillText(text,x+7,l.labelY);if(Math.abs(l.labelY-l.actualY)>3){ctx.strokeStyle=l.color;ctx.lineWidth=1.5;ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(W-right,l.actualY);ctx.lineTo(x,l.labelY);ctx.stroke()}ctx.restore()});
  ctx.fillStyle="#9aabc4";ctx.textAlign="left";ctx.fillText((setup.exchange==="BINANCE"?"BINANCE USDT-M":"OKX")+" · "+setup.symbol+" · "+tfName+" · GİRİŞ / STOP / TP",left,H-12);
 }
 async function loadCoinChart(){
@@ -344,7 +343,7 @@ async function loadCoinChart(){
    const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");rows=d.data||[];
   }
   chartCandles=rows;drawRealChart(chartCandles,activeChartSetup);
-  status.textContent=!hasTradeLevels(activeChartSetup)?"Bu paritede BEKLE sinyali var. LONG/SHORT teyidi oluşmadığı için giriş, stop ve TP seviyeleri mevcut değil.":chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Emir çizgileri göster düğmesiyle tam fiyat seviyelerinde çizilir.";
+  status.textContent=!hasTradeLevels(activeChartSetup)?"Bu paritede BEKLE sinyali var. LONG/SHORT teyidi oluşmadığı için giriş, stop ve TP seviyeleri mevcut değil.":chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Emir çizgileri tam fiyat seviyelerinde gösterilir.";
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").style.display=showTradeLevels?"grid":"none";
   document.getElementById("coinChartLevels").innerHTML=[
@@ -353,6 +352,6 @@ async function loadCoinChart(){
  }catch(e){status.textContent="Grafik hatası: "+e.message}
 }
 window.addEventListener("resize",()=>{if(chartCandles.length&&activeChartSetup)drawRealChart(chartCandles,activeChartSetup)});
-setInterval(()=>{if(chartModal.classList.contains("open")&&activeChartSetup?.exchange==="BINANCE")loadCoinChart()},15000);
+
 
 </script></body></html>
