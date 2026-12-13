@@ -54,10 +54,25 @@ async function analyze(symbol) {
   if(rows.length<20) throw new Error("Yetersiz mum verisi");
   const signal=utBot(rows,3,10);
   const round=x=>x==null?null:Number(x.toPrecision(8));
+  let stop=null,tp1=null,tp2=null,tp3=null,entry=null,risk=null;
+  if(signal.side==="LONG" || signal.side==="SHORT"){
+    entry=signal.price;
+    // Stop, UT Bot'un sinyal mumundaki ATR takip çizgisinin hemen dışına konur.
+    // Küçük tampon, çizgiye temas/yuvarlama kaynaklı erken stop riskini azaltır.
+    const buffer=Math.max(signal.atr*0.10,entry*0.0001);
+    stop=signal.side==="LONG"?signal.trailingStop-buffer:signal.trailingStop+buffer;
+    risk=signal.side==="LONG"?entry-stop:stop-entry;
+    if(risk>0){
+      tp1=signal.side==="LONG"?entry+risk*1.5:entry-risk*1.5;
+      tp2=signal.side==="LONG"?entry+risk*2:entry-risk*2;
+    } else { stop=null; tp1=null; tp2=null; entry=null; }
+  }
   return {
     symbol,side:signal.side,score:signal.side==="BEKLE"?0:100,
-    price:round(signal.price),entry:signal.side==="BEKLE"?null:round(signal.price),
-    stop:null,tp1:null,tp2:null,tp3:null,
+    price:round(signal.price),entry:round(entry),
+    stop:round(stop),tp1:round(tp1),tp2:round(tp2),tp3:null,
+    risk:round(risk),riskRewardTargets:[1.5,2],
+    stopBasis:"UT Bot ATR trailing stop + 0.10 ATR buffer",
     utBotBuy:signal.buy,utBotSell:signal.sell,
     trailingStop:round(signal.trailingStop),atr:round(signal.atr),
     position:signal.position,keyvalue:3,atrPeriod:10,timeframe:"15m",
