@@ -1,260 +1,34 @@
-//@version=6
-indicator("Grafik Analiz | Tepe-Dip Radar MTF", overlay=true, max_labels_count=100, max_lines_count=100)
+//@version=4
 
-// Kullanım: Binance USDT-M perpetual grafiğini 15 dakikaya al.
-// 4H ana trend, 1H yapı filtresi, 15M likidite süpürmesi + mum kapanışı.
-// Alarm: Any alert() function call. Otomatik emir göndermez.
+study(title="UT Bot", overlay = true)
+//CREDITS to HPotter for the orginal code. The guy trying to sell this as his own is a scammer lol. 
+src = close 
+ 
+keyvalue = input(3, title = "Key Vaule. 'This changes the sensitivity'", step = .5)
+atrperiod = input(10, title="ATR Period")
+xATR = atr(atrperiod)
+nLoss = keyvalue * xATR
 
-g1 = "Üst zaman dilimleri"
-ema4Len = input.int(200, "4H EMA", minval=20, group=g1)
-ema1Len = input.int(50, "1H EMA", minval=10, group=g1)
+xATRTrailingStop = 0.0
+xATRTrailingStop := iff(src > nz(xATRTrailingStop[1], 0) and src[1] > nz(xATRTrailingStop[1], 0), max(nz(xATRTrailingStop[1]), src - nLoss),
+   iff(src < nz(xATRTrailingStop[1], 0) and src[1] < nz(xATRTrailingStop[1], 0), min(nz(xATRTrailingStop[1]), src + nLoss), 
+   iff(src > nz(xATRTrailingStop[1], 0), src - nLoss, src + nLoss)))
+ 
+pos = 0   
+pos :=	iff(src[1] < nz(xATRTrailingStop[1], 0) and src > nz(xATRTrailingStop[1], 0), 1,
+   iff(src[1] > nz(xATRTrailingStop[1], 0) and src < nz(xATRTrailingStop[1], 0), -1, nz(pos[1], 0))) 
+   
+xcolor = pos == -1 ? color.red: pos == 1 ? color.green : color.blue
 
-g2 = "15 dakika tetik"
-sweepLen = input.int(20, "Likidite aralığı", minval=5, group=g2)
-rsiLen = input.int(14, "RSI", minval=2, group=g2)
-minScore = input.int(70, "Minimum güven puanı", minval=60, maxval=100, group=g2)
-rsiLongMax = input.float(48, "LONG RSI üst sınırı", minval=1, maxval=60, group=g2)
-rsiShortMin = input.float(52, "SHORT RSI alt sınırı", minval=40, maxval=99, group=g2)
+plot(xATRTrailingStop, color = xcolor, title = "Trailing Stop")
+buy = crossover(src,xATRTrailingStop)
+sell = crossunder(src,xATRTrailingStop)
+barcolor = src > xATRTrailingStop 
 
-g3 = "Stop / Hedef"
-atrLen = input.int(14, "ATR", minval=2, group=g3)
-stopAtr = input.float(1.5, "Stop ATR katsayısı (yedek)", minval=0.25, step=0.25, group=g3)
-stopLookback = input.int(20, "Stop için önceki tepe/dip bar sayısı", minval=5, maxval=100, group=g3)
-minStopPct = input.float(2.0, "Minimum stop mesafesi (%)", minval=0.5, maxval=10, step=0.25, group=g3)
-labelOffset = input.int(80, "Sağdaki fiyat etiketlerinin uzaklığı (mum)", minval=20, maxval=300, group=g3)
-showTradePanel = input.bool(true, "Giriş / Stop / TP bilgi paneli", group=g3)
+plotshape(buy, title = "Buy", text = 'Buy', style = shape.labelup, location = location.belowbar, color= color.green,textcolor = color.white, transp = 0, size = size.tiny)
+plotshape(sell, title = "Sell", text = 'Sell', style = shape.labeldown, color= color.red,textcolor = color.white, transp = 0, size = size.tiny)
 
-g4 = "Otomatik Destek / Direnç"
-pivotLeft = input.int(5, "Pivot sol mum", minval=2, maxval=20, group=g4)
-pivotRight = input.int(5, "Pivot onay mum", minval=2, maxval=20, group=g4)
-show4HLevels = input.bool(true, "4H destek / direnç", group=g4)
-show1HLevels = input.bool(true, "1H destek / direnç", group=g4)
+barcolor(barcolor? color.green:color.red)
 
-is15m = timeframe.isminutes and timeframe.multiplier == 15
-
-// Yalnızca kapanmış 4H ve 1H mumları kullanılır; üst zaman dilimi repaint riski azaltılır.
-c4 = request.security(syminfo.tickerid, "240", close[1], barmerge.gaps_off, barmerge.lookahead_on)
-e4 = request.security(syminfo.tickerid, "240", ta.ema(close, ema4Len)[1], barmerge.gaps_off, barmerge.lookahead_on)
-c1 = request.security(syminfo.tickerid, "60", close[1], barmerge.gaps_off, barmerge.lookahead_on)
-e1 = request.security(syminfo.tickerid, "60", ta.ema(close, ema1Len)[1], barmerge.gaps_off, barmerge.lookahead_on)
-
-trendLong = c4 > e4
-trendShort = c4 < e4
-structureLong = c1 > e1
-structureShort = c1 < e1
-
-priorLow = ta.lowest(low[1], sweepLen)
-priorHigh = ta.highest(high[1], sweepLen)
-sweepDown = low < priorLow and close > priorLow
-sweepUp = high > priorHigh and close < priorHigh
-
-rsi = ta.rsi(close, rsiLen)
-atr = ta.atr(atrLen)
-bullCandle = close > open
-bearCandle = close < open
-
-longScore = (trendLong ? 30 : 0) + (structureLong ? 25 : 0) + (sweepDown ? 25 : 0) + (bullCandle ? 10 : 0) + (rsi <= rsiLongMax ? 10 : 0)
-
-// Mevcut SHORT puanına 1H EMA200/direnç reddi ve ayı yutan mum eklenir.
-// Üst zaman diliminde yalnızca kapanmış mumlar kullanılır.
-[o1, c1last, h1, o1prev, c1prev, resistance1h, ema200_1h] = request.security(syminfo.tickerid, "60",
-     [open[1], close[1], high[1], open[2], close[2], ta.highest(high, 24)[2], ta.ema(close, 200)[1]],
-     barmerge.gaps_off, barmerge.lookahead_on)
-bearishEngulf1h = c1prev > o1prev and c1last < o1 and c1last <= o1prev and o1 >= c1prev
-ema200Reject1h = h1 >= ema200_1h * 0.997 and c1last < ema200_1h and c1last < o1
-resistanceReject1h = h1 >= resistance1h * 0.997 and c1last < resistance1h
-rejection15m = close < open and close < low[1]
-rejectionScore = (bearishEngulf1h ? 25 : 0) + (ema200Reject1h ? 25 : 0) +
-     (resistanceReject1h ? 20 : 0) + (rejection15m ? 15 : 0) +
-     (trendShort ? 10 : 0) + (structureShort ? 5 : 0)
-baseShortScore = (trendShort ? 30 : 0) + (structureShort ? 25 : 0) +
-     (sweepUp ? 25 : 0) + (bearCandle ? 10 : 0) + (rsi >= rsiShortMin ? 10 : 0)
-shortScore = math.max(baseShortScore, rejectionScore)
-
-longSignal = is15m and barstate.isconfirmed and trendLong and structureLong and sweepDown and bullCandle and rsi <= rsiLongMax and longScore >= minScore
-shortSignal = is15m and barstate.isconfirmed and ((trendShort and structureShort and sweepUp and bearCandle and rsi >= rsiShortMin and baseShortScore >= minScore) or (bearishEngulf1h and ema200Reject1h and resistanceReject1h and rejectionScore >= minScore))
-
-// Yalnizca en son sinyalin emir seviyelerini tut.
-var line entryLine = na
-var line stopLine = na
-var line tp1Line = na
-var line tp2Line = na
-var line tp3Line = na
-var label entryTag = na
-var label stopTag = na
-var label tp1Tag = na
-var label tp2Tag = na
-var label tp3Tag = na
-
-clearLevels() =>
-    line.delete(entryLine)
-    line.delete(stopLine)
-    line.delete(tp1Line)
-    line.delete(tp2Line)
-    line.delete(tp3Line)
-    label.delete(entryTag)
-    label.delete(stopTag)
-    label.delete(tp1Tag)
-    label.delete(tp2Tag)
-    label.delete(tp3Tag)
-
-fmt(x) => str.tostring(x, format.mintick)
-makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
-    '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure/EMA200 rejection + bearish engulfing + 15M confirmation","score":' + str.tostring(score) + '}'
-
-
-// Onaylanmış pivotlardan otomatik destek/direnç seviyeleri.
-// 4H ana seviyeler, 1H ara seviyeler. Pivotlar sağ taraftaki mumlar
-// tamamlandıktan sonra oluşur; böylece henüz onaylanmamış tepe/dip çizilmez.
-p4Support = request.security(syminfo.tickerid, "240", ta.pivotlow(low, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
-p4Resistance = request.security(syminfo.tickerid, "240", ta.pivothigh(high, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
-p1Support = request.security(syminfo.tickerid, "60", ta.pivotlow(low, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
-p1Resistance = request.security(syminfo.tickerid, "60", ta.pivothigh(high, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
-
-var line support4Line = na
-var line resistance4Line = na
-var line support1Line = na
-var line resistance1Line = na
-var label support4Tag = na
-var label resistance4Tag = na
-var label support1Tag = na
-var label resistance1Tag = na
-
-new4Support = not na(p4Support) and (na(p4Support[1]) or p4Support != p4Support[1])
-new4Resistance = not na(p4Resistance) and (na(p4Resistance[1]) or p4Resistance != p4Resistance[1])
-new1Support = not na(p1Support) and (na(p1Support[1]) or p1Support != p1Support[1])
-new1Resistance = not na(p1Resistance) and (na(p1Resistance[1]) or p1Resistance != p1Resistance[1])
-
-if show4HLevels and new4Support
-    line.delete(support4Line)
-    label.delete(support4Tag)
-    support4Line := line.new(bar_index, p4Support, bar_index + 1, p4Support, extend=extend.right, color=color.new(color.lime, 0), width=3)
-    support4Tag := label.new(last_bar_index + labelOffset, p4Support, "4H DESTEK  " + fmt(p4Support), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black)
-
-if show4HLevels and new4Resistance
-    line.delete(resistance4Line)
-    label.delete(resistance4Tag)
-    resistance4Line := line.new(bar_index, p4Resistance, bar_index + 1, p4Resistance, extend=extend.right, color=color.new(color.red, 0), width=3)
-    resistance4Tag := label.new(last_bar_index + labelOffset, p4Resistance, "4H DIRENC  " + fmt(p4Resistance), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white)
-
-if show1HLevels and new1Support
-    line.delete(support1Line)
-    label.delete(support1Tag)
-    support1Line := line.new(bar_index, p1Support, bar_index + 1, p1Support, extend=extend.right, color=color.new(color.aqua, 0), width=1)
-    support1Tag := label.new(last_bar_index + labelOffset, p1Support, "1H DESTEK  " + fmt(p1Support), xloc=xloc.bar_index, style=label.style_label_left, color=color.aqua, textcolor=color.black)
-
-if show1HLevels and new1Resistance
-    line.delete(resistance1Line)
-    label.delete(resistance1Tag)
-    resistance1Line := line.new(bar_index, p1Resistance, bar_index + 1, p1Resistance, extend=extend.right, color=color.new(color.orange, 0), width=1)
-    resistance1Tag := label.new(last_bar_index + labelOffset, p1Resistance, "1H DIRENC  " + fmt(p1Resistance), xloc=xloc.bar_index, style=label.style_label_left, color=color.orange, textcolor=color.black)
-
-// Etiketleri her mumda grafiğin sağ kenarına yakın tut.
-if not na(support4Tag)
-    label.set_x(support4Tag, last_bar_index + labelOffset)
-if not na(resistance4Tag)
-    label.set_x(resistance4Tag, last_bar_index + labelOffset)
-if not na(support1Tag)
-    label.set_x(support1Tag, last_bar_index + labelOffset)
-if not na(resistance1Tag)
-    label.set_x(resistance1Tag, last_bar_index + labelOffset)
-
-
-chartEma200 = ta.ema(close, 200)
-plot(chartEma200, "EMA 200", color=color.white, linewidth=2)
-plotshape(longSignal, title="LONG", style=shape.labelup, location=location.belowbar, color=color.green, text="LONG", textcolor=color.white)
-plotshape(shortSignal, title="SHORT", style=shape.labeldown, location=location.abovebar, color=color.red, text="SHORT", textcolor=color.white)
-
-var string lastTradeSide = "SİNYAL BEKLENİYOR"
-var float lastTradeEntry = na
-var float lastTradeStop = na
-var float lastTradeTp1 = na
-var float lastTradeTp2 = na
-var float lastTradeTp3 = na
-var int lastTradeScore = na
-
-if longSignal
-    entry = close
-    // LONG: stop onceki dip altinda ve girisin en az %2 altinda.
-    swingLow = ta.lowest(low[1], stopLookback)
-    stopBySwing = swingLow - math.max(atr * 0.1, syminfo.mintick)
-    stopByPercent = entry * (1 - minStopPct / 100)
-    stop = math.min(stopBySwing, stopByPercent)
-    risk = entry - stop
-    tp1 = entry + risk
-    tp2 = entry + risk * 2
-    tp3 = entry + risk * 3
-    lastTradeSide := "LONG"
-    lastTradeEntry := entry
-    lastTradeStop := stop
-    lastTradeTp1 := tp1
-    lastTradeTp2 := tp2
-    lastTradeTp3 := tp3
-    lastTradeScore := longScore
-    clearLevels()
-    // Emir cizgileri tum grafik boyunca uzar; etiketler grafik sagina tasinir.
-    entryLine := line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
-    stopLine := line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
-    tp1Line := line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
-    tp2Line := line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
-    tp3Line := line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
-    entryTag := label.new(last_bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), xloc=xloc.bar_index, style=label.style_label_left, color=color.blue, textcolor=color.white)
-    stopTag := label.new(last_bar_index + labelOffset, stop, "STOP  " + fmt(stop), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white)
-    tp1Tag := label.new(last_bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black)
-    tp2Tag := label.new(last_bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), xloc=xloc.bar_index, style=label.style_label_left, color=color.green, textcolor=color.white)
-    tp3Tag := label.new(last_bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), xloc=xloc.bar_index, style=label.style_label_left, color=color.teal, textcolor=color.white)
-    alert(makeMsg("LONG", entry, stop, tp1, tp2, tp3, longScore), alert.freq_once_per_bar_close)
-
-if shortSignal
-    entry = close
-    // SHORT: stop onceki tepe ustunde ve girisin en az %2 ustunde.
-    swingHigh = ta.highest(high[1], stopLookback)
-    stopBySwing = swingHigh + math.max(atr * 0.1, syminfo.mintick)
-    stopByPercent = entry * (1 + minStopPct / 100)
-    stop = math.max(stopBySwing, stopByPercent)
-    risk = stop - entry
-    tp1 = entry - risk
-    tp2 = entry - risk * 2
-    tp3 = entry - risk * 3
-    lastTradeSide := "SHORT"
-    lastTradeEntry := entry
-    lastTradeStop := stop
-    lastTradeTp1 := tp1
-    lastTradeTp2 := tp2
-    lastTradeTp3 := tp3
-    lastTradeScore := shortScore
-    clearLevels()
-    // Emir cizgileri tum grafik boyunca uzar; etiketler grafik sagina tasinir.
-    entryLine := line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
-    stopLine := line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
-    tp1Line := line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
-    tp2Line := line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
-    tp3Line := line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
-    entryTag := label.new(last_bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), xloc=xloc.bar_index, style=label.style_label_left, color=color.blue, textcolor=color.white)
-    stopTag := label.new(last_bar_index + labelOffset, stop, "STOP  " + fmt(stop), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white)
-    tp1Tag := label.new(last_bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black)
-    tp2Tag := label.new(last_bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), xloc=xloc.bar_index, style=label.style_label_left, color=color.green, textcolor=color.white)
-    tp3Tag := label.new(last_bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), xloc=xloc.bar_index, style=label.style_label_left, color=color.teal, textcolor=color.white)
-    alert(makeMsg("SHORT", entry, stop, tp1, tp2, tp3, shortScore), alert.freq_once_per_bar_close)
-
-var table tradePanel = table.new(position.top_right, 2, 7, border_width=1)
-if barstate.islast and showTradePanel
-    table.cell(tradePanel, 0, 0, "TEPE-DİP RADAR", bgcolor=color.rgb(28, 43, 67), text_color=color.white)
-    table.cell(tradePanel, 1, 0, lastTradeSide, bgcolor=lastTradeSide == "LONG" ? color.green : lastTradeSide == "SHORT" ? color.red : color.gray, text_color=color.white)
-    table.cell(tradePanel, 0, 1, "GİRİŞ", text_color=color.white, bgcolor=color.rgb(28, 43, 67))
-    table.cell(tradePanel, 1, 1, na(lastTradeEntry) ? "—" : fmt(lastTradeEntry), text_color=color.white, bgcolor=color.rgb(28, 43, 67))
-    table.cell(tradePanel, 0, 2, "STOP", text_color=color.white, bgcolor=color.rgb(110, 35, 52))
-    table.cell(tradePanel, 1, 2, na(lastTradeStop) ? "—" : fmt(lastTradeStop), text_color=color.white, bgcolor=color.rgb(110, 35, 52))
-    table.cell(tradePanel, 0, 3, "TP1", text_color=color.black, bgcolor=color.lime)
-    table.cell(tradePanel, 1, 3, na(lastTradeTp1) ? "—" : fmt(lastTradeTp1), text_color=color.black, bgcolor=color.lime)
-    table.cell(tradePanel, 0, 4, "TP2", text_color=color.white, bgcolor=color.green)
-    table.cell(tradePanel, 1, 4, na(lastTradeTp2) ? "—" : fmt(lastTradeTp2), text_color=color.white, bgcolor=color.green)
-    table.cell(tradePanel, 0, 5, "TP3", text_color=color.white, bgcolor=color.teal)
-    table.cell(tradePanel, 1, 5, na(lastTradeTp3) ? "—" : fmt(lastTradeTp3), text_color=color.white, bgcolor=color.teal)
-    table.cell(tradePanel, 0, 6, "GÜVEN", text_color=color.white, bgcolor=color.rgb(28, 43, 67))
-    table.cell(tradePanel, 1, 6, na(lastTradeScore) ? "—" : str.tostring(lastTradeScore) + "/100", text_color=color.white, bgcolor=color.rgb(28, 43, 67))
-else if barstate.islast and not showTradePanel
-    table.clear(tradePanel, 0, 0, 1, 6)
-
-alertcondition(longSignal, title="Tepe-Dip LONG", message="Tepe-Dip Radar LONG")
-alertcondition(shortSignal, title="Tepe-Dip SHORT", message="Tepe-Dip Radar SHORT")
+alertcondition(buy, title='UT BOT Buy', message='UT BOT Buy')
+alertcondition(sell, title='UT BOT Sell', message='UT BOT Sell')
