@@ -137,8 +137,8 @@ function analyzeSetup(symbol,rows,benchmark){
   }
   return{symbol,side,reason:side==="BEKLE"?"UT Bot sinyali ve Godmode bölge kırılımı aynı mumda doğrulanmadı":null,score:side==="BEKLE"?0:100,price:round(bar.c),entry:round(entry),stop:round(stop),tp1:round(tp1),tp2:round(tp2),risk:round(risk),riskRewardTargets:[1.5,2],utBotSide:u.side,utBotBuy:u.buy,utBotSell:u.sell,utBotTrailingStop:round(u.trailingStop),atr:round(u.atr),godmode:{benchmark:"BTCUSDT proxy (TradingView CRYPTOCAP:BTC yerine)",value:round(g.gm),supportHigh:round(g.supportHigh),supportLow:round(g.supportLow),resistanceHigh:round(g.resistanceHigh),resistanceLow:round(g.resistanceLow),bothHigh:round(g.bothHigh),bothLow:round(g.bothLow),breakoutConfirmed:side!=="BEKLE"},keyvalue:3,atrPeriod:10,timeframe:"15m",candleTime:bar.t,updatedAt:new Date().toISOString()};
 }
-async function analyze(symbol){
-  const [rows,benchmark]=await Promise.all([candles(symbol),candles("BTCUSDT")]);
+async function analyze(symbol,benchmark){
+  const rows=await candles(symbol);
   if(rows.length<100||benchmark.length<100)throw new Error("Godmode/UT Bot için yetersiz mum verisi");
   return analyzeSetup(symbol,rows,benchmark);
 }
@@ -152,10 +152,11 @@ export default async function handler(req,res){
     const universe=info.symbols.filter(s=>s.status==="TRADING"&&s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&s.marginAsset==="USDT"&&!s.symbol.includes("_")).map(s=>({symbol:s.symbol,quoteVolume:quoteVol.get(s.symbol)||0})).filter(x=>x.quoteVolume>0).sort((a,b)=>b.quoteVolume-a.quoteVolume);
     const offset=Math.max(0,Math.min(universe.length,Number(req.query?.offset)||0)),batchSize=Math.max(1,Math.min(10,Number(req.query?.batchSize)||8)),selected=universe.slice(offset,offset+batchSize);
     const results=[],errors=[];
-    for(let i=0;i<selected.length;i+=3){
-      const batch=await Promise.all(selected.slice(i,i+3).map(async x=>{try{return await analyze(x.symbol)}catch(e){errors.push({symbol:x.symbol,error:e.message});return null}}));
-      results.push(...batch.filter(Boolean));
-    }
+    // One BTC benchmark fetch per batch; all selected coins then run UT Bot + Godmode together.
+    const benchmark=await candles("BTCUSDT");
+    if(benchmark.length<100)throw new Error("BTCUSDT benchmark verisi yetersiz");
+    const batch=await Promise.all(selected.map(async x=>{try{return await analyze(x.symbol,benchmark)}catch(e){errors.push({symbol:x.symbol,error:e.message});return null}}));
+    results.push(...batch.filter(Boolean));
     results.sort((a,b)=>b.score-a.score);
     return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"UT Bot + Godmode 4.0.2",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{utBot:"Original UT Bot v4 logic, keyvalue=3, ATR=10",godmode:"Godmode 4.0.2 defaults: channel=9, average=26, short=13, count=5, smoothing=false",benchmark:"BTCUSDT proxy for CRYPTOCAP:BTC",timeframe:"15m",entry:"UT Bot crossover AND confirmed Godmode zone break on same closed candle",stop:"Beyond opposite Godmode zone with 0.10 ATR buffer",targets:"Godmode zones; minimum 1.5R and 2R",closedCandlesOnly:true},updatedAt:new Date().toISOString()});
   }catch(e){return res.status(502).json({ok:false,error:e.message||"Binance bağlantı hatası"});}
