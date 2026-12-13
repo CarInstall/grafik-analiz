@@ -70,7 +70,7 @@ footer{color:#7385a4}
 <nav class="terminal-nav"><a href="#binanceRadarPanel">BINANCE RADAR</a><a href="#coinChartModal">GRAFİK / EMİR SEVİYELERİ</a></nav>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
 <section class="panel" id="okxScannerPanel" style="display:none"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><button id="voiceToggle" type="button" class="secondary">🔊 SESLİ BİLDİRİMİ AÇ</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="voiceStatus" class="scan-meta">Sesli bildirim kapalı. Onaylı kırılım-retest sinyalleri için sesi etkinleştir.</div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div id="scanCards" class="scan-cards"><div class="scan-card-empty">OKX verileri bekleniyor…</div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>4H/1H/1G</th><th>HACİM TEYİDİ</th><th>OI</th><th>FUNDING</th><th>BTC KORUMA</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
-<section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · UT Bot + Godmode 4.0.2</h2><div class="scan-actions"><button id="binanceRadarStart" type="button">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox" checked> 2 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. UT Bot + Godmode 4.0.2 sinyal motoru hazır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>ONAY DURUMU</th><th>FİYAT</th><th>GODMODE</th><th>DESTEK</th><th>DİRENÇ</th><th>UT/GODMODE</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="13">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">Yalnızca kapanmış 15M mumlar kullanılır. Sinyal için UT Bot kırılımı ve Godmode 4.0.2 bölge kırılımı aynı yönde doğrulanmalıdır. Stop ve hedefler Godmode bölgelerine göre hesaplanır. Otomatik emir göndermez.</p></section>
+<section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · UT Bot + Godmode 4.0.2</h2><div class="scan-actions"><button id="binanceRadarStart" type="button">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox" checked> 2 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. UT Bot + Godmode 4.0.2 sinyal motoru hazır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>UYUM</th><th>FİYAT</th><th>UT BOT</th><th>GODMODE</th><th>DESTEK</th><th>DİRENÇ</th><th>İKİ İNDİKATÖR ONAYI</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="13">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">İlk 100 Binance USDT-M coin listelenir. UT Bot ve Godmode 4.0.2 kendi hesaplamalarıyla ayrı ayrı gösterilir; ek strateji uygulanmaz. Aynı yöndeki uyum sağ sütunda belirtilir.</p></section>
 
 
 
@@ -274,29 +274,28 @@ async function runBinanceRadar(){
  if(binanceRadarBusy)return;
  binanceRadarBusy=true;
  const btn=document.getElementById("binanceRadarStart"),status=document.getElementById("binanceRadarStatus"),body=document.getElementById("binanceRadarRows");
- btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="İlk 100 hacimli Binance USDT-M paritesi taranıyor…";updateTerminalOverview([],"TARANIYOR");
- let scanned=0,errors=0,offset=0,passes=0,allResults=[];
+ btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="İlk 100 Binance USDT-M coin listeleniyor; UT Bot ve Godmode ayrı ayrı hesaplanıyor…";updateTerminalOverview([],"TARANIYOR");
+ let offset=0,scanned=0,analyzed=0,errors=0,longs=0,shorts=0;
  try{
-  while(scanned<100&&passes<10){
-   const size=Math.min(10,100-scanned);
-   const r=await fetch("/api/binance-tepe-dip?offset="+offset+"&batchSize="+size,{cache:"no-store"});
-   const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"API yanıt vermedi (HTTP "+r.status+")");
-   const batch=d.results||[];allResults.push(...batch);scanned+=d.scanned||0;errors+=d.errors?.length||0;offset=d.nextOffset??(offset+(d.scanned||0));passes++;
-   for(const x of batch){
+  while(offset<100){
+   const r=await fetch("/api/binance-tepe-dip?offset="+offset+"&batchSize=10",{cache:"no-store"});
+   const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"API hatası HTTP "+r.status);
+   for(const x of (d.results||[])){
+    analyzed++;if(x.side==="LONG")longs++;if(x.side==="SHORT")shorts++;
     const tr=document.createElement("tr");
-    const confirmation=x.side==="BEKLE"?(x.candidateSide&&x.candidateSide!=="BEKLE"?"ADAY · UT "+(x.utBotConfirmed?"OK":"RED")+" / GM "+(x.godmodeConfirmed?"OK":"RED"):"ADAY YOK"):"UT BOT + GODMODE ONAYLI";
-    const vals=[x.symbol,x.side,confirmation,x.price,x.godmode?.value,x.godmode?.supportLow,x.godmode?.resistanceHigh,x.side==="BEKLE"?"ONAY BEKLENİYOR":"İKİSİ DE ONAY",x.entry,x.stop,x.tp1,x.tp2,x.tp3];
-    vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);if(i===1){td.style.fontWeight="700";td.style.color=x.side==="LONG"?"#4de0ad":x.side==="SHORT"?"#ff718c":"#ffd36b"}tr.appendChild(td)});
-    tr.style.cursor="pointer";tr.title="Binance parite grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,exchange:"BINANCE"}));body.appendChild(tr);
+    const vals=[x.symbol,x.side,x.price,x.utBot,x.godmode,x.supportLow,x.resistanceHigh,x.confirmation];
+    vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);if(i===1){td.style.fontWeight="700";td.style.color=x.side==="LONG"?"#4de0ad":x.side==="SHORT"?"#ff718c":"#ffd36b"}if(i===3)td.style.color=x.utBotState==="YUKARI"?"#4de0ad":x.utBotState==="AŞAĞI"?"#ff718c":"#ffd36b";if(i===4)td.style.color=x.godmode==="DESTEK BÖLGESİ"?"#4de0ad":x.godmode==="DİRENÇ BÖLGESİ"?"#ff718c":"#ffd36b";tr.appendChild(td)});
+    tr.style.cursor="pointer";tr.title="Coin grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,exchange:"BINANCE"}));body.appendChild(tr);
    }
-   status.textContent="Binance taranıyor: "+scanned+" / 100 coin · Onaylı LONG: "+allResults.filter(x=>x.side==="LONG").length+" · SHORT: "+allResults.filter(x=>x.side==="SHORT").length+" · Hata: "+errors;
+   for(const e of (d.errors||[])){errors++;const tr=document.createElement("tr");[e.symbol,"VERİ YOK","—","—","—","—","—",e.error].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});body.appendChild(tr)}
+   scanned+=d.scanned||0;offset=d.nextOffset??(offset+(d.scanned||0));
+   status.textContent="Binance taranıyor: "+scanned+" / 100 · Analiz: "+analyzed+" · LONG uyumu: "+longs+" · SHORT uyumu: "+shorts+" · Veri hatası: "+errors;
+   if(!d.scanned)throw new Error("Binance yeni coin döndürmedi; tarama durduruldu.");
    if(d.done)break;
   }
-  const longs=allResults.filter(x=>x.side==="LONG").length,shorts=allResults.filter(x=>x.side==="SHORT").length;
-  if(!allResults.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Coin analizi alınamadı.";tr.appendChild(td);body.appendChild(tr)}
-  status.textContent="Tamamlandı: "+scanned+" / 100 coin · Onaylı LONG: "+longs+" · SHORT: "+shorts+" · Veri hatası: "+errors+" · "+new Date().toLocaleTimeString("tr-TR");
-  updateTerminalOverview(allResults,"UT BOT + GODMODE");
- }catch(e){status.textContent="Tarama hatası: "+e.message;if(!body.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama durdu: "+e.message;tr.appendChild(td);body.appendChild(tr)}}
+  status.textContent="Tamamlandı: "+scanned+" / 100 coin · UT Bot + Godmode LONG: "+longs+" · SHORT: "+shorts+" · Veri hatası: "+errors+" · "+new Date().toLocaleTimeString("tr-TR");
+  updateTerminalOverview([{side:"LONG"},...Array(Math.max(0,longs-1)).fill({side:"LONG"}),...Array(shorts).fill({side:"SHORT"})],"UT BOT + GODMODE");
+ }catch(e){status.textContent="Tarama hatası: "+e.message}
  finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="İLK 100 COİNİ TARA"}
 }
 document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
