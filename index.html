@@ -59,58 +59,20 @@ footer{color:#7385a4}
 </style>
 </head>
 <body><main>
-<header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
+<header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">UT Bot · Godmode 4.0.2 · 15M Kapanış Onayı</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
 <section class="terminal-hero" aria-label="Piyasa özeti">
- <div class="terminal-brand"><span class="terminal-eyebrow">GRAFİK ANALİZ · PRO TERMINAL</span><strong>Binance Futures Radar</strong><span>4H Trend · 1H Structure · 15M BOS / IDM / OB / FIB Retest</span></div>
+ <div class="terminal-brand"><span class="terminal-eyebrow">GRAFİK ANALİZ · PRO TERMINAL</span><strong>Binance Futures Radar</strong><span>UT Bot kırılımı · Godmode Supply / Demand bölgeleri</span></div>
  <div class="terminal-stat"><small>ANALİZ EDİLEN</small><strong id="dashAnalyzed">—</strong><em>İlk 100 hacimli USDT-M</em></div>
  <div class="terminal-stat"><small>LONG SİNYAL</small><strong id="dashLong" style="color:#43d6a1">—</strong><em>Kuralları karşılayan</em></div>
  <div class="terminal-stat"><small>SHORT SİNYAL</small><strong id="dashShort" style="color:#ff718c">—</strong><em>Kuralları karşılayan</em></div>
  <div class="terminal-stat"><small>TARAMA DURUMU</small><strong id="dashState" style="font-size:16px">BEKLENİYOR</strong><em id="dashUpdated">Henüz tarama yapılmadı</em></div>
 </section>
-<nav class="terminal-nav"><a href="#binanceRadarPanel">BINANCE RADAR</a><a href="#coinChartModal">GRAFİK / EMİR SEVİYELERİ</a><a href="#okxScannerPanel">DİĞER TARAMA</a></nav>
+<nav class="terminal-nav"><a href="#binanceRadarPanel">BINANCE RADAR</a><a href="#coinChartModal">GRAFİK / EMİR SEVİYELERİ</a></nav>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
 <section class="panel" id="okxScannerPanel" style="display:none"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><button id="voiceToggle" type="button" class="secondary">🔊 SESLİ BİLDİRİMİ AÇ</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="voiceStatus" class="scan-meta">Sesli bildirim kapalı. Onaylı kırılım-retest sinyalleri için sesi etkinleştir.</div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div id="scanCards" class="scan-cards"><div class="scan-card-empty">OKX verileri bekleniyor…</div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>4H/1H/1G</th><th>HACİM TEYİDİ</th><th>OI</th><th>FUNDING</th><th>BTC KORUMA</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
-<section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · Tepe-Dip Radar MTF</h2><div class="scan-actions"><button id="binanceRadarStart" type="button">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox" checked> 2 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. Bu tarayıcı Tepe-Dip Radar MTF kurallarını kullanır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>PUAN</th><th>FİYAT</th><th>RSI</th><th>4H</th><th>1H</th><th>15M SÜPÜRME</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="13">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">Yalnızca kapanmış mumlar kullanılır. Sinyaller 4H EMA200, 1H EMA50 ve 15M likidite süpürmesi + RSI koşullarına dayanır. Otomatik emir göndermez.</p></section>
+<section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · UT Bot + Godmode 4.0.2</h2><div class="scan-actions"><button id="binanceRadarStart" type="button">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox" checked> 2 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. Bu tarayıcı Tepe-Dip Radar MTF kurallarını kullanır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>KOŞUL</th><th>FİYAT</th><th>GODMODE</th><th>DESTEK</th><th>DİRENÇ</th><th>BÖLGE KIRILIMI</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="13">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">Yalnızca kapanmış 15M mumlar kullanılır. Sinyal için UT Bot kırılımı ve Godmode 4.0.2 bölge kırılımı aynı yönde doğrulanmalıdır. Stop ve hedefler Godmode bölgelerine göre hesaplanır. Otomatik emir göndermez.</p></section>
 
-<section class="panel" id="quantPilotPanel">
- <h2>04 — QuantPilot · Strateji ve Backtest Merkezi</h2>
- <div class="two">
-  <div class="item">
-   <small>BAĞLANTI DURUMU</small>
-   <strong id="qpConnectionState" class="wait">KURULUM BEKLİYOR</strong>
-   <p class="hint">QuantPilot hesabı ve MCP sunucusu henüz bu Vercel uygulamasına yetkilendirilmedi. Bu panel şu anda bağlantı kurulduğunu iddia etmez.</p>
-  </div>
-  <div class="item">
-   <small>ÇALIŞMA MODU</small>
-   <strong>YALNIZCA ANALİZ / BACKTEST</strong>
-   <p class="hint">Canlı emir gönderimi bu entegrasyonun kapsamı dışındadır. Gerçek işlem API anahtarı istenmez.</p>
-  </div>
- </div>
- <div class="scan-actions" style="margin-top:12px">
-  <a href="https://app.quantpilot.com/mcp" target="_blank" rel="noopener noreferrer" style="display:inline-block;text-decoration:none;background:#263b5e;color:#fff;border-radius:9px;padding:12px 16px;font-weight:bold">QUANTPILOT MCP KURULUMU ↗</a>
-  <a href="https://app.quantpilot.com/strategy" target="_blank" rel="noopener noreferrer" style="display:inline-block;text-decoration:none;background:#263b5e;color:#fff;border-radius:9px;padding:12px 16px;font-weight:bold">STRATEJİ MERKEZİ ↗</a>
- </div>
- <div class="status" id="qpIntegrationNote">Sonraki teknik adım: QuantPilot'un Vercel sunucu tarafında desteklediği OAuth / MCP istemci yetkilendirmesini doğrulamak. Tarayıcıya gizli anahtar yerleştirilmeyecek.</div>
- <div class="scan-actions" style="margin-top:12px">
-  <button id="qpCheckConnection" type="button">QUANTPILOT BAĞLANTISINI KONTROL ET</button>
-  <button id="qpLoadBacktests" type="button">BACKTEST SONUÇLARINI YÜKLE</button>
- </div>
- <div class="status" id="qpLiveStatus">Bağlantı henüz kontrol edilmedi.</div>
- <div class="scanner-wrap" style="margin-top:12px">
-  <table class="scanner-table"><thead><tr><th>BACKTEST / STRATEJİ</th><th>DURUM</th><th>NET GETİRİ</th><th>MAKS. DÜŞÜŞ</th><th>PROFIT FACTOR</th><th>İŞLEM</th></tr></thead>
-  <tbody id="qpBacktestRows"><tr><td colspan="6">QuantPilot bağlantısı bekleniyor.</td></tr></tbody></table>
- </div>
- <div class="item" style="margin-top:14px">
-  <small>İÇE AKTARILAN QUANTPILOT SONUÇLARI</small>
-  <strong id="qpImportedSummary">JSON verisi yükleniyor…</strong>
-  <p class="hint">Bu kayıtlar yüklediğin dışa aktarım dosyasından gelir. MCP canlı bağlantısı değildir.</p>
- </div>
- <div class="scanner-wrap" style="margin-top:12px">
-  <table class="scanner-table"><thead><tr><th>YÖN</th><th>DÖNEM</th><th>SON BAKİYE</th><th>NET GETİRİ</th><th>MAKS. DÜŞÜŞ</th><th>PF</th><th>SHARPE</th><th>KAZANMA</th><th>İŞLEM</th><th>BE</th></tr></thead>
-  <tbody id="qpImportedRows"><tr><td colspan="10">Sonuçlar yükleniyor…</td></tr></tbody></table>
- </div>
- <p class="hint">Not: Claude veya ChatGPT içindeki MCP bağlantısı, bu web sitesine otomatik olarak aktarılmaz. Sunucu tarafı yetkilendirme tamamlanmadan backtest sonuçları bu panelde gösterilemez.</p>
-</section>
+
 
 <footer>Bu araç otomatik alım satım yapmaz. Teknik analiz olasılık senaryosudur; kesin sonuç veya kazanç garantisi değildir. Görselde okunmayan fiyat seviyeleri tahmin edilmemelidir. İşlem öncesinde seviyeleri TradingView üzerinde doğrula.</footer>
 </main>
@@ -306,89 +268,37 @@ async function runScan(){
 renderStrong();
 
 
-// Binance Tepe-Dip Radar — tarama doğrudan kullanıcının tarayıcısından Binance'e bağlanır.
+// Binance USDT-M scanner — UT Bot + Godmode API only. Legacy MTF logic removed.
 let binanceRadarBusy=false;
-const BINANCE_FAPI="https://fapi.binance.com";
-const binanceEma=(v,n)=>{if(v.length<n)return null;const k=2/(n+1);let e=v.slice(0,n).reduce((a,b)=>a+b,0)/n;for(let i=n;i<v.length;i++)e=v[i]*k+e*(1-k);return e};
-function binanceRsi(v,n=14){if(v.length<=n)return null;let g=0,l=0;for(let i=1;i<=n;i++){const d=v[i]-v[i-1];if(d>0)g+=d;else l-=d}let ag=g/n,al=l/n;for(let i=n+1;i<v.length;i++){const d=v[i]-v[i-1];ag=(ag*(n-1)+Math.max(d,0))/n;al=(al*(n-1)+Math.max(-d,0))/n}return al===0?100:100-100/(1+ag/al)}
-function binanceAtr(rows,n=14){const tr=[];for(let i=1;i<rows.length;i++)tr.push(Math.max(rows[i].h-rows[i].l,Math.abs(rows[i].h-rows[i-1].c),Math.abs(rows[i].l-rows[i-1].c)));return tr.slice(-n).reduce((a,b)=>a+b,0)/n}
-async function binanceJson(path){const r=await fetch(BINANCE_FAPI+path,{cache:"no-store"});if(!r.ok)throw new Error("Binance API HTTP "+r.status+" · "+path.split("?")[0]);return r.json()}
-async function binanceCandles(symbol,interval,limit){const a=await binanceJson("/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval="+interval+"&limit="+limit);return a.slice(0,-1).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}))}
-function findSwingLevels(rows,price){
- const highs=[],lows=[];
- for(let i=2;i<rows.length-2;i++){const x=rows[i];if(x.h>rows[i-1].h&&x.h>rows[i-2].h&&x.h>=rows[i+1].h&&x.h>=rows[i+2].h)highs.push(x.h);if(x.l<rows[i-1].l&&x.l<rows[i-2].l&&x.l<=rows[i+1].l&&x.l<=rows[i+2].l)lows.push(x.l)}
- return{support:lows.filter(v=>v<price).sort((a,b)=>b-a)[0]??null,resistance:highs.filter(v=>v>price).sort((a,b)=>a-b)[0]??null};
-}
-function findSwingLevels(rows,price){
- const highs=[],lows=[];
- for(let i=2;i<rows.length-2;i++){const x=rows[i];if(x.h>rows[i-1].h&&x.h>rows[i-2].h&&x.h>=rows[i+1].h&&x.h>=rows[i+2].h)highs.push(x.h);if(x.l<rows[i-1].l&&x.l<rows[i-2].l&&x.l<=rows[i+1].l&&x.l<=rows[i+2].l)lows.push(x.l)}
- return{support:lows.filter(v=>v<price).sort((a,b)=>b-a)[0]??null,resistance:highs.filter(v=>v>price).sort((a,b)=>a-b)[0]??null};
-}
-function detectStructure(rows){
- const end=rows.length-1,from=Math.max(2,end-30),highs=[],lows=[];
- for(let i=2;i<end-1;i++){if(rows[i].h>rows[i-1].h&&rows[i].h>rows[i-2].h&&rows[i].h>=rows[i+1].h&&rows[i].h>=rows[i+2]?.h)highs.push({i,p:rows[i].h});if(rows[i].l<rows[i-1].l&&rows[i].l<rows[i-2].l&&rows[i].l<=rows[i+1].l&&rows[i].l<=rows[i+2]?.l)lows.push({i,p:rows[i].l})}
- const recentHigh=highs.filter(x=>x.i>=from&&x.i<end-1).at(-1),recentLow=lows.filter(x=>x.i>=from&&x.i<end-1).at(-1),last=rows[end];
- const longBos=!!recentHigh&&last.c>recentHigh.p,shortBos=!!recentLow&&last.c<recentLow.p;
- const dir=longBos?"LONG":shortBos?"SHORT":null;
- if(!dir)return{direction:null,bos:null,idm:null,ob:null,fib:null};
- const pivot=dir==="LONG"?recentHigh:recentLow;
- const anchorList=dir==="LONG"?lows.filter(x=>x.i<pivot.i):highs.filter(x=>x.i<pivot.i);
- const anchor=anchorList.at(-1);
- if(!anchor)return{direction:dir,bos:pivot.p,idm:null,ob:null,fib:null};
- const impulseHigh=dir==="LONG"?last.h:anchor.p,impulseLow=dir==="LONG"?anchor.p:last.l,range=impulseHigh-impulseLow;
- if(!(range>0))return{direction:dir,bos:pivot.p,idm:null,ob:null,fib:null};
- let ob=null;
- for(let i=end-1;i>=Math.max(0,end-12);i--){const q=rows[i];if(dir==="LONG"?q.c<q.o:q.c>q.o){ob={low:q.l,high:q.h,index:i};break}}
- const fib=dir==="LONG"?{f236:impulseHigh-range*.236,f382:impulseHigh-range*.382,f50:impulseHigh-range*.5,f618:impulseHigh-range*.618,f786:impulseHigh-range*.786}:{f236:impulseLow+range*.236,f382:impulseLow+range*.382,f50:impulseLow+range*.5,f618:impulseLow+range*.618,f786:impulseLow+range*.786};
- const idmList=dir==="LONG"?lows.filter(x=>x.i>anchor.i&&x.i<pivot.i):highs.filter(x=>x.i>anchor.i&&x.i<pivot.i);
- const idm=idmList.at(-1)?.p??null;
- return{direction:dir,bos:pivot.p,idm,ob,fib,impulseLow,impulseHigh};
-}
-async function binanceAnalyze(symbol){
- const [r4,r1,r15]=await Promise.all([binanceCandles(symbol,"4h",210),binanceCandles(symbol,"1h",100),binanceCandles(symbol,"15m",80)]);
- if(r4.length<200||r1.length<50||r15.length<30)throw new Error("Yetersiz kapanmış mum");
- const c4=r4.map(x=>x.c),c1=r1.map(x=>x.c),e4=binanceEma(c4,200),e1=binanceEma(c1,50),rv=binanceRsi(r15.map(x=>x.c)),av=binanceAtr(r15),last=r15.at(-1),sr=findSwingLevels(r1,last.c),smc=detectStructure(r15);
- const bull=last.c>last.o,bear=last.c<last.o,tl=c4.at(-1)>e4,ts=c4.at(-1)<e4,sl=c1.at(-1)>e1,ss=c1.at(-1)<e1;
- const pad=Math.max(av*.12,last.c*.0005),ob=smc.ob,fib=smc.fib;
- const zoneLow=ob?Math.max(ob.low,Math.min(fib?.f618??ob.low,fib?.f786??ob.low)):null;
- const zoneHigh=ob?Math.min(ob.high,Math.max(fib?.f618??ob.high,fib?.f786??ob.high)):null;
- const validZone=Number.isFinite(zoneLow)&&Number.isFinite(zoneHigh)&&zoneLow<=zoneHigh;
- const touched=validZone&&last.l<=zoneHigh+pad&&last.h>=zoneLow-pad;
- const longOk=smc.direction==="LONG"&&tl&&sl&&touched&&bull&&last.c>=zoneLow-pad&&rv<68;
- const shortOk=smc.direction==="SHORT"&&ts&&ss&&touched&&bear&&last.c<=zoneHigh+pad&&rv>32;
- const side=longOk?"LONG":shortOk?"SHORT":"BEKLE",entry=last.c;
- let stop=null,tp1=null,tp2=null,tp3=null;
- if(side==="LONG")stop=Math.min(ob.low-pad,entry-pad);
- if(side==="SHORT")stop=Math.max(ob.high+pad,entry+pad);
- if(side!=="BEKLE"){const risk=Math.abs(entry-stop),dir=side==="LONG"?1:-1;tp1=entry+dir*risk;tp2=entry+dir*risk*2;tp3=entry+dir*risk*3;}
- const f=x=>x==null||!Number.isFinite(Number(x))?null:Number(Number(x).toPrecision(8));
- const retestPrice=validZone?(zoneLow+zoneHigh)/2:null;
- return{symbol,side,score:side==="BEKLE"?(smc.direction?65:40):90,price:f(entry),entry:side==="BEKLE"?null:f(entry),stop:f(stop),tp1:f(tp1),tp2:f(tp2),tp3:f(tp3),support:f(sr.support),resistance:f(sr.resistance),retestPrice:f(retestPrice),retestLow:f(validZone?zoneLow:null),retestHigh:f(validZone?zoneHigh:null),bos:f(smc.bos),idm:f(smc.idm),obLow:f(ob?.low),obHigh:f(ob?.high),fib236:f(fib?.f236),fib382:f(fib?.f382),fib50:f(fib?.f50),fib618:f(fib?.f618),fib786:f(fib?.f786),structure:smc.direction==="LONG"?"YUKARI BOS":smc.direction==="SHORT"?"AŞAĞI BOS":"BOS YOK",rsi:f(rv),trend4h:tl?"YUKARI":ts?"AŞAĞI":"NÖTR",structure1h:sl?"YUKARI":ss?"AŞAĞI":"NÖTR",sweep15m:smc.direction?"BOS + RETEST TAKİBİ":"YOK"};
-}
-function updateTerminalOverview(items,state="TAMAMLANDI"){
- const n=items.length,longs=items.filter(x=>x.side==="LONG").length,shorts=items.filter(x=>x.side==="SHORT").length;
- const put=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v};
- put("dashAnalyzed",String(n));put("dashLong",String(longs));put("dashShort",String(shorts));put("dashState",state);put("dashUpdated",new Date().toLocaleTimeString("tr-TR"));
-}
 async function runBinanceRadar(){
- if(binanceRadarBusy)return;binanceRadarBusy=true;
+ if(binanceRadarBusy)return;
+ binanceRadarBusy=true;
  const btn=document.getElementById("binanceRadarStart"),status=document.getElementById("binanceRadarStatus"),body=document.getElementById("binanceRadarRows");
- btn.disabled=true;btn.textContent="BINANCE TARANIYOR…";status.textContent="Binance USDT-M verileri tarayıcıdan alınıyor…";body.replaceChildren();updateTerminalOverview([],"TARANIYOR");
+ btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="UT Bot + Godmode 4.0.2 motoru çalışıyor…";updateTerminalOverview([],"TARANIYOR");
  try{
-  const [info,tickers]=await Promise.all([binanceJson("/fapi/v1/exchangeInfo"),binanceJson("/fapi/v1/ticker/24hr")]);
-  const vols=new Map(tickers.map(t=>[t.symbol,+t.quoteVolume||0]));
-  const universe=info.symbols.filter(x=>x.status==="TRADING"&&x.contractType==="PERPETUAL"&&x.quoteAsset==="USDT"&&x.marginAsset==="USDT"&&!x.symbol.includes("_")).map(x=>({symbol:x.symbol,volume:vols.get(x.symbol)||0})).filter(x=>x.volume>0).sort((a,b)=>b.volume-a.volume).slice(0,100);
-  const all=[],errors=[];let done=0;const workers=Array.from({length:4},async()=>{while(true){const idx=done;done++;if(idx>=universe.length)return;const item=universe[idx];try{all.push(await binanceAnalyze(item.symbol))}catch(e){errors.push(item.symbol+": "+e.message)}if(done%4===0||done>=universe.length)status.textContent="Binance taranıyor: "+Math.min(done,universe.length)+" / "+universe.length+" · "+all.length+" analiz · "+errors.length+" hata"}});
-  await Promise.all(workers);all.sort((a,b)=>b.score-a.score);const signals=all.filter(x=>x.side!=="BEKLE"),show=all;
-  for(const x of show){const tr=document.createElement("tr");[x.symbol,x.side,x.score,x.price,x.rsi,x.trend4h,x.structure1h,x.sweep15m,x.entry,x.stop,x.tp1,x.tp2,x.tp3].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===1)td.style.fontWeight="700";tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Canlı Binance grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,exchange:"BINANCE"}));body.appendChild(tr)}
-  if(!show.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama tamamlandı; sinyal koşulları oluşmadı.";tr.appendChild(td);body.appendChild(tr)}
-  status.textContent="Tamamlandı: ilk 100 hacimli pariteden "+all.length+" / "+universe.length+" analiz · LONG/SHORT: "+signals.length+" · Veri hatası: "+errors.length+" · "+new Date().toLocaleTimeString("tr-TR");updateTerminalOverview(all,"CANLI");
-  if(errors.length)status.textContent+=" · İlk hata: "+errors[0];
- }catch(e){status.textContent="Binance tarama hatası: "+e.message}
+  let offset=0,all=[],total=0,done=false,passes=0,errors=[];
+  while(!done&&passes<30){
+   const r=await fetch("/api/binance-tepe-dip?offset="+offset+"&batchSize=8",{cache:"no-store"}),d=await r.json();
+   if(!r.ok||!d.ok)throw new Error(d.error||"UT Bot + Godmode API yanıt vermedi (HTTP "+r.status+")");
+   total=d.universeTotal||total;all.push(...(d.results||[]));errors.push(...(d.errors||[]));
+   offset=d.nextOffset??(offset+(d.scanned||0));done=!!d.done||!d.scanned;passes++;
+   status.textContent="Binance USDT-M taranıyor: "+Math.min(offset,total)+" / "+total+" · "+all.length+" analiz";
+  }
+  if(!done)throw new Error("Tarama tamamlanamadı; güvenlik sınırına ulaşıldı.");
+  all.sort((a,b)=>(b.score||0)-(a.score||0));const signals=all.filter(x=>x.side==="LONG"||x.side==="SHORT");
+  for(const x of all){
+   const tr=document.createElement("tr"),vals=[x.symbol,x.side,x.side==="BEKLE"?"—":"UT BOT + GODMODE",x.price,x.godmode?.value,x.godmode?.supportLow,x.godmode?.resistanceHigh,x.godmode?.breakoutConfirmed?"KIRILIM ONAYLI":"—",x.entry,x.stop,x.tp1,x.tp2];
+   vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);if(i===1){td.style.fontWeight="700";td.style.color=x.side==="LONG"?"#4de0ad":x.side==="SHORT"?"#ff718c":"#ffd36b"}tr.appendChild(td)});
+   tr.style.cursor="pointer";tr.title="UT Bot + Godmode analiz grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,exchange:"BINANCE"}));body.appendChild(tr);
+  }
+  if(!all.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=12;td.textContent="Analiz sonucu bulunamadı.";tr.appendChild(td);body.appendChild(tr)}
+  status.textContent="Tamamlandı: "+all.length+" / "+total+" parite · LONG/SHORT: "+signals.length+" · Veri hatası: "+errors.length+" · "+new Date().toLocaleTimeString("tr-TR");updateTerminalOverview(all,"UT BOT + GODMODE");
+  if(errors.length)status.textContent+=" · İlk hata: "+errors[0].symbol+" "+errors[0].error;
+ }catch(e){status.textContent="Tarama hatası: "+e.message;const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=12;td.textContent="UT Bot + Godmode verisi alınamadı: "+e.message;tr.appendChild(td);body.appendChild(tr)}
  finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="BINANCE'İ TARA"}
 }
 document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
-setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a.checked)runBinanceRadar()},120000);
+setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a&&a.checked)runBinanceRadar()},120000);
 let activeChartSetup=null, chartCandles=[], activeBar="15m", showTradeLevels=false;
 const chartModal=document.getElementById("coinChartModal");
 let liveChartRefresh=null;
@@ -504,62 +414,4 @@ window.addEventListener("resize",()=>{if(chartCandles.length&&activeChartSetup)d
 
 
 
-async function qpPanelRequest(action){
- const status=document.getElementById("qpLiveStatus");
- status.textContent="QuantPilot ile güvenli sunucu bağlantısı deneniyor…";
- const response=await fetch("/api/quantpilot?action="+encodeURIComponent(action),{cache:"no-store"});
- const data=await response.json();
- if(!response.ok||!data.ok)throw new Error(data.error||"Bağlantı başarısız");
- return data;
-}
-document.getElementById("qpCheckConnection")?.addEventListener("click",async()=>{
- const state=document.getElementById("qpConnectionState"),status=document.getElementById("qpLiveStatus");
- try{
-  const d=await qpPanelRequest("status");
-  state.textContent="BAĞLI · "+d.tools.length+" ARAÇ";state.className="long";
-  status.textContent="QuantPilot MCP bağlantısı başarılı. Salt okunur araçlar listelendi: "+d.tools.map(t=>t.name).join(", ");
- }catch(e){
-  state.textContent="BAĞLANTI BEKLİYOR";state.className="wait";status.textContent=e.message;
- }
-});
-document.getElementById("qpLoadBacktests")?.addEventListener("click",async()=>{
- const status=document.getElementById("qpLiveStatus"),body=document.getElementById("qpBacktestRows");
- body.innerHTML="<tr><td colspan='6'>Backtest kayıtları alınıyor…</td></tr>";
- try{
-  const d=await qpPanelRequest("backtests");
-  const raw=d.data;const rows=Array.isArray(raw)?raw:(raw?.backtests||raw?.items||raw?.results||[]);
-  if(!rows.length){body.innerHTML="<tr><td colspan='6'>Bağlantı başarılı; list_backtests yanıtında gösterilecek kayıt bulunamadı. Ham yanıt biçimi ayrıca incelenmeli.</td></tr>";status.textContent="QuantPilot bağlantısı kuruldu; backtest listesi boş veya farklı biçimde döndü.";return;}
-  body.replaceChildren();
-  for(const r of rows){
-   const tr=document.createElement("tr");
-   const m=r.metrics||r.result||r;
-   const vals=[r.label||r.name||r.strategy_name||r.id||"Backtest",r.status||r.state||"—",m.net_return??m.total_return??m.return??"—",m.max_drawdown??m.maxDrawdown??"—",m.profit_factor??m.profitFactor??"—",m.closed_trade_count_estimate??m.trade_count??m.trades_count??"—"];
-   vals.forEach(v=>{const td=document.createElement("td");td.textContent=String(v);tr.appendChild(td)});
-   body.appendChild(tr);
-  }
-  status.textContent="Backtest kayıtları yüklendi: "+rows.length;
- }catch(e){body.innerHTML="<tr><td colspan='6'>"+String(e.message).replace(/[<>]/g,"")+"</td></tr>";status.textContent=e.message;}
-});
-
-async function qpLoadImportedResults(){
- const body=document.getElementById("qpImportedRows"),summary=document.getElementById("qpImportedSummary");
- if(!body||!summary)return;
- try{
-  const response=await fetch("/data/quantpilot-backtests.json",{cache:"no-store"});
-  if(!response.ok)throw new Error("JSON dosyası alınamadı ("+response.status+")");
-  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
-  summary.textContent=rows.length+" kayıt · "+(data.source||"Kaynak belirtilmedi")+" · "+(data.generated_at||"");
-  body.replaceChildren();
-  if(!rows.length){body.innerHTML="<tr><td colspan='10'>Dosyada backtest sonucu bulunamadı.</td></tr>";return;}
-  const pct=v=>Number.isFinite(Number(v))?(Number(v)*100).toFixed(2)+"%":"—";
-  const num=v=>Number.isFinite(Number(v))?Number(v).toFixed(2):"—";
-  for(const r of rows){
-   const tr=document.createElement("tr");
-   const vals=[String(r.direction||"—").toUpperCase(),(r.period?.from||"").slice(0,10)+" → "+(r.period?.to||"").slice(0,10),num(r.final_balance)+" USDT",pct(r.net_return),pct(r.max_drawdown),num(r.profit_factor),num(r.sharpe_ratio),pct(r.win_rate),String(r.trade_count??"—"),r.strategy_parameters?.move_be===true?"AÇIK":"KAPALI"];
-   vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===0)td.style.color=r.direction==="long"?"#4de0ad":"#ff718c";tr.appendChild(td)});
-   body.appendChild(tr);
-  }
- }catch(e){summary.textContent="Yükleme hatası: "+e.message;body.innerHTML="<tr><td colspan='10'>"+String(e.message).replace(/[<>]/g,"")+"</td></tr>";}
-}
-qpLoadImportedResults();
 </script></body></html>
