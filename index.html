@@ -100,6 +100,15 @@ footer{color:#7385a4}
   <table class="scanner-table"><thead><tr><th>BACKTEST / STRATEJİ</th><th>DURUM</th><th>NET GETİRİ</th><th>MAKS. DÜŞÜŞ</th><th>PROFIT FACTOR</th><th>İŞLEM</th></tr></thead>
   <tbody id="qpBacktestRows"><tr><td colspan="6">QuantPilot bağlantısı bekleniyor.</td></tr></tbody></table>
  </div>
+ <div class="item" style="margin-top:14px">
+  <small>İÇE AKTARILAN QUANTPILOT SONUÇLARI</small>
+  <strong id="qpImportedSummary">JSON verisi yükleniyor…</strong>
+  <p class="hint">Bu kayıtlar yüklediğin dışa aktarım dosyasından gelir. MCP canlı bağlantısı değildir.</p>
+ </div>
+ <div class="scanner-wrap" style="margin-top:12px">
+  <table class="scanner-table"><thead><tr><th>YÖN</th><th>DÖNEM</th><th>SON BAKİYE</th><th>NET GETİRİ</th><th>MAKS. DÜŞÜŞ</th><th>PF</th><th>SHARPE</th><th>KAZANMA</th><th>İŞLEM</th><th>BE</th></tr></thead>
+  <tbody id="qpImportedRows"><tr><td colspan="10">Sonuçlar yükleniyor…</td></tr></tbody></table>
+ </div>
  <p class="hint">Not: Claude veya ChatGPT içindeki MCP bağlantısı, bu web sitesine otomatik olarak aktarılmaz. Sunucu tarafı yetkilendirme tamamlanmadan backtest sonuçları bu panelde gösterilemez.</p>
 </section>
 
@@ -531,4 +540,26 @@ document.getElementById("qpLoadBacktests")?.addEventListener("click",async()=>{
   status.textContent="Backtest kayıtları yüklendi: "+rows.length;
  }catch(e){body.innerHTML="<tr><td colspan='6'>"+String(e.message).replace(/[<>]/g,"")+"</td></tr>";status.textContent=e.message;}
 });
+
+async function qpLoadImportedResults(){
+ const body=document.getElementById("qpImportedRows"),summary=document.getElementById("qpImportedSummary");
+ if(!body||!summary)return;
+ try{
+  const response=await fetch("/data/quantpilot-backtests.json",{cache:"no-store"});
+  if(!response.ok)throw new Error("JSON dosyası alınamadı ("+response.status+")");
+  const data=await response.json(),rows=Array.isArray(data.results)?data.results:[];
+  summary.textContent=rows.length+" kayıt · "+(data.source||"Kaynak belirtilmedi")+" · "+(data.generated_at||"");
+  body.replaceChildren();
+  if(!rows.length){body.innerHTML="<tr><td colspan='10'>Dosyada backtest sonucu bulunamadı.</td></tr>";return;}
+  const pct=v=>Number.isFinite(Number(v))?(Number(v)*100).toFixed(2)+"%":"—";
+  const num=v=>Number.isFinite(Number(v))?Number(v).toFixed(2):"—";
+  for(const r of rows){
+   const tr=document.createElement("tr");
+   const vals=[String(r.direction||"—").toUpperCase(),(r.period?.from||"").slice(0,10)+" → "+(r.period?.to||"").slice(0,10),num(r.final_balance)+" USDT",pct(r.net_return),pct(r.max_drawdown),num(r.profit_factor),num(r.sharpe_ratio),pct(r.win_rate),String(r.trade_count??"—"),r.strategy_parameters?.move_be===true?"AÇIK":"KAPALI"];
+   vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v;if(i===0)td.style.color=r.direction==="long"?"#4de0ad":"#ff718c";tr.appendChild(td)});
+   body.appendChild(tr);
+  }
+ }catch(e){summary.textContent="Yükleme hatası: "+e.message;body.innerHTML="<tr><td colspan='10'>"+String(e.message).replace(/[<>]/g,"")+"</td></tr>";}
+}
+qpLoadImportedResults();
 </script></body></html>
