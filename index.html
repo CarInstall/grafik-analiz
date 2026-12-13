@@ -223,7 +223,25 @@ function binanceRsi(v,n=14){if(v.length<=n)return null;let g=0,l=0;for(let i=1;i
 function binanceAtr(rows,n=14){const tr=[];for(let i=1;i<rows.length;i++)tr.push(Math.max(rows[i].h-rows[i].l,Math.abs(rows[i].h-rows[i-1].c),Math.abs(rows[i].l-rows[i-1].c)));return tr.slice(-n).reduce((a,b)=>a+b,0)/n}
 async function binanceJson(path){const r=await fetch(BINANCE_FAPI+path,{cache:"no-store"});if(!r.ok)throw new Error("Binance API HTTP "+r.status+" · "+path.split("?")[0]);return r.json()}
 async function binanceCandles(symbol,interval,limit){const a=await binanceJson("/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval="+interval+"&limit="+limit);return a.slice(0,-1).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4]}))}
-async function binanceAnalyze(symbol){const [r4,r1,r15]=await Promise.all([binanceCandles(symbol,"4h",210),binanceCandles(symbol,"1h",60),binanceCandles(symbol,"15m",40)]);if(r4.length<200||r1.length<50||r15.length<21)throw new Error("Yetersiz kapanmış mum");const c4=r4.map(x=>x.c),c1=r1.map(x=>x.c),e4=binanceEma(c4,200),e1=binanceEma(c1,50),rv=binanceRsi(r15.map(x=>x.c)),av=binanceAtr(r15),last=r15.at(-1),prior=r15.slice(-21,-1),lo=Math.min(...prior.map(x=>x.l)),hi=Math.max(...prior.map(x=>x.h)),sd=last.l<lo&&last.c>lo,su=last.h>hi&&last.c<hi,bull=last.c>last.o,bear=last.c<last.o,tl=c4.at(-1)>e4,ts=c4.at(-1)<e4,sl=c1.at(-1)>e1,ss=c1.at(-1)<e1,ls=(tl?30:0)+(sl?25:0)+(sd?25:0)+(bull?10:0)+(rv<=48?10:0),sh=(ts?30:0)+(ss?25:0)+(su?25:0)+(bear?10:0)+(rv>=52?10:0);let side="BEKLE",score=Math.max(ls,sh),stop=null,tp1=null,tp2=null,tp3=null;const entry=last.c,zonePad=Math.max(av*.1,entry*.000001),retestCenter=sd?lo:su?hi:null,retestLow=retestCenter==null?null:retestCenter-zonePad,retestHigh=retestCenter==null?null:retestCenter+zonePad;if(tl&&sl&&sd&&bull&&rv<=48&&ls>=70)side="LONG";else if(ts&&ss&&su&&bear&&rv>=52&&sh>=70)side="SHORT";if(side==="LONG"){const sw=Math.min(...prior.map(x=>x.l))-zonePad;stop=Math.min(sw,entry*.98)}else if(side==="SHORT"){const sw=Math.max(...prior.map(x=>x.h))+zonePad;stop=Math.max(sw,entry*1.02)}if(side!=="BEKLE"){const risk=Math.abs(entry-stop),dir=side==="LONG"?1:-1;tp1=entry+dir*risk;tp2=entry+dir*risk*2;tp3=entry+dir*risk*3}const f=x=>x==null?null:Number(x.toPrecision(8));return{symbol,side,score,price:f(entry),entry:side==="BEKLE"?null:f(entry),stop:f(stop),tp1:f(tp1),tp2:f(tp2),tp3:f(tp3),retestPrice:f(retestCenter),retestLow:f(retestLow),retestHigh:f(retestHigh),rsi:f(rv),trend4h:tl?"YUKARI":ts?"AŞAĞI":"NÖTR",structure1h:sl?"YUKARI":ss?"AŞAĞI":"NÖTR",sweep15m:sd?"AŞAĞI SÜPÜRME":su?"YUKARI SÜPÜRME":"YOK"}}
+function findSwingLevels(rows,price){
+ const highs=[],lows=[];
+ for(let i=2;i<rows.length-2;i++){const x=rows[i];if(x.h>rows[i-1].h&&x.h>rows[i-2].h&&x.h>=rows[i+1].h&&x.h>=rows[i+2].h)highs.push(x.h);if(x.l<rows[i-1].l&&x.l<rows[i-2].l&&x.l<=rows[i+1].l&&x.l<=rows[i+2].l)lows.push(x.l)}
+ return{support:lows.filter(v=>v<price).sort((a,b)=>b-a)[0]??null,resistance:highs.filter(v=>v>price).sort((a,b)=>a-b)[0]??null};
+}
+async function binanceAnalyze(symbol){
+ const [r4,r1,r15]=await Promise.all([binanceCandles(symbol,"4h",210),binanceCandles(symbol,"1h",100),binanceCandles(symbol,"15m",40)]);
+ if(r4.length<200||r1.length<50||r15.length<21)throw new Error("Yetersiz kapanmış mum");
+ const c4=r4.map(x=>x.c),c1=r1.map(x=>x.c),e4=binanceEma(c4,200),e1=binanceEma(c1,50),rv=binanceRsi(r15.map(x=>x.c)),av=binanceAtr(r15),last=r15.at(-1),prior=r15.slice(-21,-1);
+ const lo=Math.min(...prior.map(x=>x.l)),hi=Math.max(...prior.map(x=>x.h)),sd=last.l<lo&&last.c>lo,su=last.h>hi&&last.c<hi,bull=last.c>last.o,bear=last.c<last.o,tl=c4.at(-1)>e4,ts=c4.at(-1)<e4,sl=c1.at(-1)>e1,ss=c1.at(-1)<e1;
+ const ls=(tl?30:0)+(sl?25:0)+(sd?25:0)+(bull?10:0)+(rv<=48?10:0),sh=(ts?30:0)+(ss?25:0)+(su?25:0)+(bear?10:0)+(rv>=52?10:0);
+ let side="BEKLE",score=Math.max(ls,sh),stop=null,tp1=null,tp2=null,tp3=null;const entry=last.c,zonePad=Math.max(av*.15,entry*.0005),sr=findSwingLevels(r1,entry);
+ const retestCenter=sd?lo:su?hi:null,retestLow=retestCenter==null?null:retestCenter-zonePad,retestHigh=retestCenter==null?null:retestCenter+zonePad;
+ if(tl&&sl&&sd&&bull&&rv<=48&&ls>=70)side="LONG";else if(ts&&ss&&su&&bear&&rv>=52&&sh>=70)side="SHORT";
+ if(side==="LONG")stop=Math.min(Math.min(...prior.map(x=>x.l))-zonePad,entry*.98);else if(side==="SHORT")stop=Math.max(Math.max(...prior.map(x=>x.h))+zonePad,entry*1.02);
+ if(side!=="BEKLE"){const risk=Math.abs(entry-stop),dir=side==="LONG"?1:-1;tp1=entry+dir*risk;tp2=entry+dir*risk*2;tp3=entry+dir*risk*3}
+ const f=x=>x==null?null:Number(x.toPrecision(8));
+ return{symbol,side,score,price:f(entry),entry:side==="BEKLE"?null:f(entry),stop:f(stop),tp1:f(tp1),tp2:f(tp2),tp3:f(tp3),support:f(sr.support),resistance:f(sr.resistance),retestPrice:f(retestCenter),retestLow:f(retestLow),retestHigh:f(retestHigh),rsi:f(rv),trend4h:tl?"YUKARI":ts?"AŞAĞI":"NÖTR",structure1h:sl?"YUKARI":ss?"AŞAĞI":"NÖTR",sweep15m:sd?"AŞAĞI SÜPÜRME":su?"YUKARI SÜPÜRME":"YOK"};
+}
 async function runBinanceRadar(){
  if(binanceRadarBusy)return;binanceRadarBusy=true;
  const btn=document.getElementById("binanceRadarStart"),status=document.getElementById("binanceRadarStatus"),body=document.getElementById("binanceRadarRows");
