@@ -23,6 +23,12 @@ stopLookback = input.int(20, "Stop için önceki tepe/dip bar sayısı", minval=
 minStopPct = input.float(2.0, "Minimum stop mesafesi (%)", minval=0.5, maxval=10, step=0.25, group=g3)
 labelOffset = input.int(80, "Sağdaki fiyat etiketlerinin uzaklığı (mum)", minval=20, maxval=300, group=g3)
 
+g4 = "Otomatik Destek / Direnç"
+pivotLeft = input.int(5, "Pivot sol mum", minval=2, maxval=20, group=g4)
+pivotRight = input.int(5, "Pivot onay mum", minval=2, maxval=20, group=g4)
+show4HLevels = input.bool(true, "4H destek / direnç", group=g4)
+show1HLevels = input.bool(true, "1H destek / direnç", group=g4)
+
 is15m = timeframe.isminutes and timeframe.multiplier == 15
 
 // Yalnızca kapanmış 4H ve 1H mumları kullanılır; üst zaman dilimi repaint riski azaltılır.
@@ -79,6 +85,64 @@ clearLevels() =>
 fmt(x) => str.tostring(x, format.mintick)
 makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
     '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure + 15M liquidity sweep","score":' + str.tostring(score) + '}'
+
+
+// Onaylanmış pivotlardan otomatik destek/direnç seviyeleri.
+// 4H ana seviyeler, 1H ara seviyeler. Pivotlar sağ taraftaki mumlar
+// tamamlandıktan sonra oluşur; böylece henüz onaylanmamış tepe/dip çizilmez.
+p4Support = request.security(syminfo.tickerid, "240", ta.pivotlow(low, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
+p4Resistance = request.security(syminfo.tickerid, "240", ta.pivothigh(high, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
+p1Support = request.security(syminfo.tickerid, "60", ta.pivotlow(low, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
+p1Resistance = request.security(syminfo.tickerid, "60", ta.pivothigh(high, pivotLeft, pivotRight)[1], barmerge.gaps_off, barmerge.lookahead_on)
+
+var line support4Line = na
+var line resistance4Line = na
+var line support1Line = na
+var line resistance1Line = na
+var label support4Tag = na
+var label resistance4Tag = na
+var label support1Tag = na
+var label resistance1Tag = na
+
+new4Support = not na(p4Support) and (na(p4Support[1]) or p4Support != p4Support[1])
+new4Resistance = not na(p4Resistance) and (na(p4Resistance[1]) or p4Resistance != p4Resistance[1])
+new1Support = not na(p1Support) and (na(p1Support[1]) or p1Support != p1Support[1])
+new1Resistance = not na(p1Resistance) and (na(p1Resistance[1]) or p1Resistance != p1Resistance[1])
+
+if show4HLevels and new4Support
+    line.delete(support4Line)
+    label.delete(support4Tag)
+    support4Line := line.new(bar_index, p4Support, bar_index + 1, p4Support, extend=extend.right, color=color.new(color.lime, 0), width=3)
+    support4Tag := label.new(last_bar_index + labelOffset, p4Support, "4H DESTEK  " + fmt(p4Support), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black)
+
+if show4HLevels and new4Resistance
+    line.delete(resistance4Line)
+    label.delete(resistance4Tag)
+    resistance4Line := line.new(bar_index, p4Resistance, bar_index + 1, p4Resistance, extend=extend.right, color=color.new(color.red, 0), width=3)
+    resistance4Tag := label.new(last_bar_index + labelOffset, p4Resistance, "4H DIRENC  " + fmt(p4Resistance), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white)
+
+if show1HLevels and new1Support
+    line.delete(support1Line)
+    label.delete(support1Tag)
+    support1Line := line.new(bar_index, p1Support, bar_index + 1, p1Support, extend=extend.right, color=color.new(color.aqua, 0), width=1)
+    support1Tag := label.new(last_bar_index + labelOffset, p1Support, "1H DESTEK  " + fmt(p1Support), xloc=xloc.bar_index, style=label.style_label_left, color=color.aqua, textcolor=color.black)
+
+if show1HLevels and new1Resistance
+    line.delete(resistance1Line)
+    label.delete(resistance1Tag)
+    resistance1Line := line.new(bar_index, p1Resistance, bar_index + 1, p1Resistance, extend=extend.right, color=color.new(color.orange, 0), width=1)
+    resistance1Tag := label.new(last_bar_index + labelOffset, p1Resistance, "1H DIRENC  " + fmt(p1Resistance), xloc=xloc.bar_index, style=label.style_label_left, color=color.orange, textcolor=color.black)
+
+// Etiketleri her mumda grafiğin sağ kenarına yakın tut.
+if not na(support4Tag)
+    label.set_x(support4Tag, last_bar_index + labelOffset)
+if not na(resistance4Tag)
+    label.set_x(resistance4Tag, last_bar_index + labelOffset)
+if not na(support1Tag)
+    label.set_x(support1Tag, last_bar_index + labelOffset)
+if not na(resistance1Tag)
+    label.set_x(resistance1Tag, last_bar_index + labelOffset)
+
 
 chartEma200 = ta.ema(close, 200)
 plot(chartEma200, "EMA 200", color=color.white, linewidth=2)
