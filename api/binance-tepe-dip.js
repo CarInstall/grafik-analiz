@@ -90,7 +90,7 @@ function godmode(rows,benchmark){
   const eSrc=emaSeries(src,L0),dev=src.map((v,i)=>Math.abs(v-(eSrc[i]??v))),eDev=emaSeries(dev,L0);
   const tciRaw=src.map((v,i)=>eDev[i]&&eDev[i]!==0?(v-eSrc[i])/(0.025*eDev[i]):null),tciE=emaSeries(tciRaw,L1),tci=tciE.map(v=>v==null?null:v+50);
   const gain=change.map(v=>v==null?0:Math.max(v,0)),loss=change.map(v=>v==null?0:Math.max(-v,0));
-  const upFlow=src.map((v,i)=>benchmark[i].v*gain[i]),downFlow=src.map((v,i)=>benchmark[i].v*loss[i]);
+  const upFlow=src.map((v,i)=>benchmark[i].v*(change[i]!=null&&change[i]>0?v:0)),downFlow=src.map((v,i)=>benchmark[i].v*(change[i]!=null&&change[i]<0?v:0));
   const mfUp=sumSeries(upFlow,L2),mfDown=sumSeries(downFlow,L2);
   const mf=mfUp.map((v,i)=>v==null||mfDown[i]==null?null:mfDown[i]===0?100:100-100/(1+v/mfDown[i]));
   const hh=highest(src,L1),ll=lowest(src,L1),willy=src.map((v,i)=>hh[i]==null||hh[i]===ll[i]?null:60*(v-hh[i])/(hh[i]-ll[i])+80);
@@ -116,15 +116,15 @@ function analyzeSetup(symbol,rows,benchmark){
   let entry=null,stop=null,tp1=null,tp2=null,risk=null,targets=[];
   if(side==="LONG"){
     entry=bar.c;
-    const supportCandidates=[g.supportLow,g.supportHigh,g.bothLow,g.bothHigh].filter(x=>x!=null&&x<entry);
-    stop=(supportCandidates.length?Math.max(...supportCandidates):u.trailingStop)-buffer;
+    const supportFloor=[g.supportLow,g.bothLow].filter(x=>x!=null&&x<entry);
+    stop=(supportFloor.length?Math.min(...supportFloor):u.trailingStop)-buffer;
     risk=entry-stop;
     const resistanceTargets=g.history.filter(z=>z.kind==="resistance"&&z.high>entry).map(z=>z.high).sort((a,b)=>a-b);
     targets=[...new Set(resistanceTargets)];
   }else if(side==="SHORT"){
     entry=bar.c;
-    const resistanceCandidates=[g.resistanceHigh,g.resistanceLow,g.bothHigh,g.bothLow].filter(x=>x!=null&&x>entry);
-    stop=(resistanceCandidates.length?Math.min(...resistanceCandidates):u.trailingStop)+buffer;
+    const resistanceCeiling=[g.resistanceHigh,g.bothHigh].filter(x=>x!=null&&x>entry);
+    stop=(resistanceCeiling.length?Math.max(...resistanceCeiling):u.trailingStop)+buffer;
     risk=stop-entry;
     const supportTargets=g.history.filter(z=>z.kind==="support"&&z.low<entry).map(z=>z.low).sort((a,b)=>b-a);
     targets=[...new Set(supportTargets)];
@@ -132,7 +132,7 @@ function analyzeSetup(symbol,rows,benchmark){
   if(side!=="BEKLE"){
     if(!(risk>0)){return{symbol,side:"BEKLE",reason:"Geçerli Godmode stop mesafesi yok",utBotSide:u.side};}
     const eligible=targets.filter(t=>side==="LONG"?(t-entry)>=risk*1.5:(entry-t)>=risk*1.5);
-    tp1=eligible[0]??null;tp2=eligible.find(t=>side==="LONG"?(t-entry)>=risk*2:(entry-t)>=risk*2)??null;
+    tp1=eligible[0]??null;tp2=eligible.find(t=>t!==tp1&&(side==="LONG"?(t-entry)>=risk*2:(entry-t)>=risk*2))??null;
     if(tp1==null||tp2==null){return{symbol,side:"BEKLE",reason:"Godmode bölgelerinde hem 1.5R hem 2R hedef bulunamadı",utBotSide:u.side,entry:round(entry),stop:round(stop),godmode:g};}
   }
   return{symbol,side,reason:side==="BEKLE"?"UT Bot sinyali ve Godmode bölge kırılımı aynı mumda doğrulanmadı":null,score:side==="BEKLE"?0:100,price:round(bar.c),entry:round(entry),stop:round(stop),tp1:round(tp1),tp2:round(tp2),risk:round(risk),riskRewardTargets:[1.5,2],utBotSide:u.side,utBotBuy:u.buy,utBotSell:u.sell,utBotTrailingStop:round(u.trailingStop),atr:round(u.atr),godmode:{benchmark:"BTCUSDT proxy (TradingView CRYPTOCAP:BTC yerine)",value:round(g.gm),supportHigh:round(g.supportHigh),supportLow:round(g.supportLow),resistanceHigh:round(g.resistanceHigh),resistanceLow:round(g.resistanceLow),bothHigh:round(g.bothHigh),bothLow:round(g.bothLow),breakoutConfirmed:side!=="BEKLE"},keyvalue:3,atrPeriod:10,timeframe:"15m",candleTime:bar.t,updatedAt:new Date().toISOString()};
