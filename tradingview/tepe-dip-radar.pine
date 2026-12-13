@@ -1,5 +1,5 @@
 //@version=6
-indicator("Grafik Analiz | Tepe-Dip Radar MTF", overlay=true, max_labels_count=200)
+indicator("Grafik Analiz | Tepe-Dip Radar MTF", overlay=true, max_labels_count=200, max_lines_count=500)
 
 // Kullanım: Binance USDT-M perpetual grafiğini 15 dakikaya al.
 // 4H ana trend, 1H yapı filtresi, 15M likidite süpürmesi + mum kapanışı.
@@ -65,7 +65,17 @@ if longSignal
     tp1 = entry + risk
     tp2 = entry + risk * 2
     tp3 = entry + risk * 3
-    label.new(bar_index, low, "LONG " + str.tostring(longScore) + "\nGiriş " + fmt(entry) + "\nSL " + fmt(stop) + "\nTP1 " + fmt(tp1) + "\nTP2 " + fmt(tp2) + "\nTP3 " + fmt(tp3), style=label.style_label_up, color=color.green, textcolor=color.white)
+    // Seviyeleri grafik boyunca yatay cizgiyle goster; fiyat etiketleri sagda.
+    line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
+    line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
+    line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
+    line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
+    line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
+    label.new(bar_index + 5, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
+    label.new(bar_index + 5, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
+    label.new(bar_index + 5, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
+    label.new(bar_index + 5, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
+    label.new(bar_index + 5, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
     alert(makeMsg("LONG", entry, stop, tp1, tp2, tp3, longScore), alert.freq_once_per_bar_close)
 
 if shortSignal
@@ -76,7 +86,17 @@ if shortSignal
     tp1 = entry - risk
     tp2 = entry - risk * 2
     tp3 = entry - risk * 3
-    label.new(bar_index, high, "SHORT " + str.tostring(shortScore) + "\nGiriş " + fmt(entry) + "\nSL " + fmt(stop) + "\nTP1 " + fmt(tp1) + "\nTP2 " + fmt(tp2) + "\nTP3 " + fmt(tp3), style=label.style_label_down, color=color.red, textcolor=color.white)
+    // Seviyeleri grafik boyunca yatay cizgiyle goster; fiyat etiketleri sagda.
+    line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
+    line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
+    line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
+    line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
+    line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
+    label.new(bar_index + 5, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
+    label.new(bar_index + 5, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
+    label.new(bar_index + 5, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
+    label.new(bar_index + 5, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
+    label.new(bar_index + 5, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
     alert(makeMsg("SHORT", entry, stop, tp1, tp2, tp3, shortScore), alert.freq_once_per_bar_close)
 
 alertcondition(longSignal, title="Tepe-Dip LONG", message="Tepe-Dip Radar LONG")
