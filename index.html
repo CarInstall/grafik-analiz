@@ -248,7 +248,9 @@ const chartModal=document.getElementById("coinChartModal");
 let liveChartRefresh=null;
 function openCoinChart(x){
  activeChartSetup={...x};activeBar="15m";
- document.getElementById("coinChartTitle").textContent=x.symbol+" · "+x.direction;
+ document.getElementById("coinChartTitle").textContent=x.symbol+" · "+(x.direction||x.side||"");
+ activeChartSetup.entry=x.entry??x.price??null;
+ activeChartSetup.stopLoss=x.stopLoss??x.stop??null;
  document.getElementById("coinChartSubtitle").textContent=x.exchange==="BINANCE"?"Binance USDT-M canlı mum grafiği · 15M / 1H / 4H":"OKX gerçek mum verisi · Tarama anında hesaplanan seviyeler";
  document.getElementById("coinChartModal").classList.add("open");
  document.body.style.overflow="hidden";
@@ -271,8 +273,8 @@ function drawRealChart(rows,setup){
  const candles=rows.map(r=>({t:+r[0],o:+r[1],h:+r[2],l:+r[3],c:+r[4]})).filter(x=>[x.o,x.h,x.l,x.c].every(Number.isFinite));
  if(candles.length<5){ctx.fillStyle="#fff";ctx.fillText("Grafik verisi yetersiz",20,30);return}
  const levels=[
-  {name:"GİRİŞ",v:levelValue(setup.entry),color:"#55a9ff"},
-  {name:"STOP",v:levelValue(setup.stopLoss),color:"#ff5577"},
+  {name:"GİRİŞ",v:levelValue(setup.entry??setup.price),color:"#55a9ff"},
+  {name:"STOP",v:levelValue(setup.stopLoss??setup.stop),color:"#ff5577"},
   {name:"TP1",v:levelValue(setup.tp1),color:"#35d39a"},
   {name:"TP2",v:levelValue(setup.tp2),color:"#35d39a"},
   {name:"TP3",v:levelValue(setup.tp3),color:"#35d39a"},
@@ -322,7 +324,7 @@ function drawRealChart(rows,setup){
  if(labels.length&&labels.at(-1).labelY>maxLabel){labels.at(-1).labelY=maxLabel;for(let i=labels.length-2;i>=0;i--)labels[i].labelY=Math.min(labels[i].labelY,labels[i+1].labelY-minGap)}
  if(labels.length&&labels[0].labelY<minLabel){labels[0].labelY=minLabel;for(let i=1;i<labels.length;i++)labels[i].labelY=Math.max(labels[i].labelY,labels[i-1].labelY+minGap)}
  labels.forEach(l=>{ctx.save();ctx.font="bold 10px Arial";ctx.textAlign="left";ctx.textBaseline="middle";const text=l.name+" "+fmtPrice(l.v),tw=ctx.measureText(text).width+12;ctx.fillStyle=l.color;ctx.fillRect(W-right+5,l.labelY-8,tw,16);ctx.fillStyle="#07101d";ctx.fillText(text,W-right+11,l.labelY);if(Math.abs(l.labelY-l.actualY)>3){ctx.strokeStyle=l.color;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(W-right,l.actualY);ctx.lineTo(W-right+3,l.labelY);ctx.stroke()}ctx.restore()});
- ctx.fillStyle="#9aabc4";ctx.textAlign="left";ctx.fillText("OKX · "+setup.symbol+" · 15M",left,H-12);
+ ctx.fillStyle="#9aabc4";ctx.textAlign="left";ctx.fillText((setup.exchange==="BINANCE"?"BINANCE USDT-M":"OKX")+" · "+setup.symbol+" · "+tfName+" · GİRİŞ / STOP / TP",left,H-12);
 }
 async function loadCoinChart(){
  if(!activeChartSetup)return;
