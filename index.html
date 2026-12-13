@@ -260,8 +260,9 @@ function openCoinChart(x){
  liveChartRefresh=setInterval(()=>{if(chartModal.classList.contains("open"))loadCoinChart()},15000);
 }
 function closeCoinChart(){if(liveChartRefresh){clearInterval(liveChartRefresh);liveChartRefresh=null;}chartModal.classList.remove("open");document.body.style.overflow="";}
-function updateTradeLevelButton(){const b=document.getElementById("toggleTradeLevels");if(!b)return;b.textContent=showTradeLevels?"EMİR SEVİYELERİNİ GİZLE":"EMİR SEVİYELERİNİ GÖSTER";b.style.background=showTradeLevels?"#7b3044":"#176b50";}
-document.getElementById("toggleTradeLevels").addEventListener("click",()=>{showTradeLevels=!showTradeLevels;updateTradeLevelButton();if(chartCandles.length&&activeChartSetup)drawRealChart(chartCandles,activeChartSetup);const box=document.getElementById("coinChartLevels");if(box)box.style.display=showTradeLevels?"grid":"none";});
+function hasTradeLevels(x){return !!(x&&String(x.side||x.direction||"").toUpperCase().includes("LONG")||x&&String(x.side||x.direction||"").toUpperCase().includes("SHORT"))&&[x.entry??x.price,x.stopLoss??x.stop,x.tp1,x.tp2,x.tp3].some(v=>levelValue(v));}
+function updateTradeLevelButton(){const b=document.getElementById("toggleTradeLevels");if(!b)return;const valid=hasTradeLevels(activeChartSetup);b.disabled=!valid;b.textContent=!valid?"SİNYAL YOK — EMİR SEVİYESİ HESAPLANMADI":showTradeLevels?"EMİR SEVİYELERİNİ GİZLE":"EMİR SEVİYELERİNİ GÖSTER";b.style.background=!valid?"#39445a":showTradeLevels?"#7b3044":"#176b50";b.style.opacity=valid?"1":".8";}
+document.getElementById("toggleTradeLevels").addEventListener("click",()=>{if(!hasTradeLevels(activeChartSetup)){document.getElementById("coinChartStatus").textContent="Bu paritede sinyal BEKLE. LONG/SHORT koşulları oluşmadığı için giriş, stop ve hedef fiyatları hesaplanmadı; grafiğe sahte emir çizgisi eklenmedi.";return;}showTradeLevels=!showTradeLevels;updateTradeLevelButton();if(chartCandles.length&&activeChartSetup)drawRealChart(chartCandles,activeChartSetup);const box=document.getElementById("coinChartLevels");if(box)box.style.display=showTradeLevels?"grid":"none";});
 document.getElementById("closeCoinChart").addEventListener("click",closeCoinChart);
 chartModal.addEventListener("click",e=>{if(e.target===chartModal)closeCoinChart()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeCoinChart()});
@@ -343,7 +344,7 @@ async function loadCoinChart(){
    const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");rows=d.data||[];
   }
   chartCandles=rows;drawRealChart(chartCandles,activeChartSetup);
-  status.textContent=chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Grafik 15 saniyede bir yenilenir.";
+  status.textContent=!hasTradeLevels(activeChartSetup)?"Bu paritede BEKLE sinyali var. LONG/SHORT teyidi oluşmadığı için giriş, stop ve TP seviyeleri mevcut değil.":chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Emir çizgileri göster düğmesiyle tam fiyat seviyelerinde çizilir.";
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").style.display=showTradeLevels?"grid":"none";
   document.getElementById("coinChartLevels").innerHTML=[
