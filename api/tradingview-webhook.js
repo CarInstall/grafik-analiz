@@ -32,7 +32,7 @@ export default async function handler(req,res){
     ].join("\n");
     const r=await fetch("https://api.telegram.org/bot"+token+"/sendMessage",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({chat_id:chat,text:textMsg,parse_mode:"HTML",disable_web_page_preview:true}),signal:AbortSignal.timeout(8000)});
     const j=await r.json();
-    if(!r.ok||!j.ok)return res.status(502).json({ok:false,error:"Telegram delivery failed"});
+    if(!r.ok||!j.ok)return res.status(502).json({ok:false,error:"Telegram delivery failed",telegramStatus:r.status,telegramErrorCode:j.error_code||null,telegramDescription:String(j.description||"Unknown Telegram API error").slice(0,300)});
     return res.status(200).json({ok:true,delivered:true,symbol,side});
   }catch(e){return res.status(400).json({ok:false,error:e.message||"Bad request"});}
 }
