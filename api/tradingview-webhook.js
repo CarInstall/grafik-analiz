@@ -5,7 +5,7 @@ export default async function handler(req,res){
   const secret=String(process.env.TV_WEBHOOK_SECRET||"").trim();
   if(!secret)return res.status(503).json({ok:false,error:"TV_WEBHOOK_SECRET is not configured"});
   const supplied=String(req.headers["x-tv-secret"]||req.query?.key||"").trim();
-  if(supplied.length!==secret.length||!cryptoSafeEqual(supplied,secret))return res.status(401).json({ok:false,error:"Unauthorized"});
+  if(supplied.length!==secret.length||!cryptoSafeEqual(supplied,secret))return res.status(401).json({ok:false,error:"Unauthorized",diagnostic:{savedSecretLength:secret.length,receivedSecretLength:supplied.length,headerReceived:Boolean(req.headers["x-tv-secret"])}});
   const token=process.env.TELEGRAM_BOT_TOKEN,chat=process.env.TELEGRAM_CHAT_ID;
   if(!token||!chat)return res.status(503).json({ok:false,error:"Telegram secrets are not configured"});
   try{
