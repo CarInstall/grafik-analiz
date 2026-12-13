@@ -20,7 +20,7 @@
 <body><main>
 <header><div><h1>◇ Grafik Analiz Botu</h1><div class="sub">4H Trend · 1H Piyasa Yapısı · 15M Giriş Teyidi</div></div><div class="sub">Yapay Zekâ Destekli Teknik Analiz</div></header>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option selected>OKX</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
-<section class="panel"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><button id="voiceToggle" type="button" class="secondary">🔊 SESLİ BİLDİRİMİ AÇ</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="voiceStatus" class="scan-meta">Sesli bildirim kapalı. Onaylı kırılım-retest sinyalleri için sesi etkinleştir.</div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div id="scanCards" class="scan-cards"><div class="scan-card-empty">OKX verileri bekleniyor…</div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>4H/1H/1G</th><th>HACİM TEYİDİ</th><th>OI</th><th>FUNDING</th><th>BTC KORUMA</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
+<section class="panel" id="okxScannerPanel" style="display:none"><h2>02 — OKX USDT Perpetual canlı tarayıcı</h2><div class="scan-actions"><button id="scanNow" type="button">ŞİMDİ TARA</button><button id="voiceToggle" type="button" class="secondary">🔊 SESLİ BİLDİRİMİ AÇ</button><label class="checkline"><input id="autoScan" type="checkbox" checked> 60 saniyede otomatik tara</label></div><div id="voiceStatus" class="scan-meta">Sesli bildirim kapalı. Onaylı kırılım-retest sinyalleri için sesi etkinleştir.</div><div id="scanStatus" class="scan-meta">Tarama henüz başlatılmadı.</div><div id="scanCards" class="scan-cards"><div class="scan-card-empty">OKX verileri bekleniyor…</div></div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>4H/1H/1G</th><th>HACİM TEYİDİ</th><th>OI</th><th>FUNDING</th><th>BTC KORUMA</th><th>YAPI / RETEST</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="scanRows"><tr><td colspan="7">Veri bekleniyor…</td></tr></tbody></table></div><p class="hint">Tarayıcı yalnızca teknik göstergelere dayalı adayları listeler; otomatik emir göndermez. Tarayıcı OKX'in herkese açık piyasa verilerini kullanır; yalnızca analiz amaçlıdır ve otomatik emir göndermez.</p></section>
 <section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · Tepe-Dip Radar MTF</h2><div class="scan-actions"><button id="binanceRadarStart" type="button">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox"> 5 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. Bu tarayıcı Tepe-Dip Radar MTF kurallarını kullanır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>PUAN</th><th>FİYAT</th><th>RSI</th><th>4H</th><th>1H</th><th>15M SÜPÜRME</th><th>GİRİŞ</th><th>STOP</th><th>TP1</th><th>TP2</th><th>TP3</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="13">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">Yalnızca kapanmış mumlar kullanılır. Sinyaller 4H EMA200, 1H EMA50 ve 15M likidite süpürmesi + RSI koşullarına dayanır. Otomatik emir göndermez.</p></section>\n<footer>Bu araç otomatik alım satım yapmaz. Teknik analiz olasılık senaryosudur; kesin sonuç veya kazanç garantisi değildir. Görselde okunmayan fiyat seviyeleri tahmin edilmemelidir. İşlem öncesinde seviyeleri TradingView üzerinde doğrula.</footer>
 </main>
 <div id="coinChartModal" class="chart-modal" role="dialog" aria-modal="true" aria-label="Coin grafik analizi">
@@ -212,7 +212,7 @@ async function runScan(){
  }catch(e){status.textContent="OKX tarama hatası: "+e.message;const rows=document.getElementById("scanRows");rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=18;td.textContent="OKX canlı verisi alınamadı: "+e.message;tr.appendChild(td);rows.appendChild(tr)}
  finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
 }
-renderStrong();document.getElementById("scanNow").addEventListener("click",runScan);runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
+renderStrong();
 
 
 // Binance Tepe-Dip Radar — tarama doğrudan kullanıcının tarayıcısından Binance'e bağlanır.
@@ -234,7 +234,7 @@ async function runBinanceRadar(){
   const universe=info.symbols.filter(x=>x.status==="TRADING"&&x.contractType==="PERPETUAL"&&x.quoteAsset==="USDT"&&x.marginAsset==="USDT"&&!x.symbol.includes("_")).map(x=>({symbol:x.symbol,volume:vols.get(x.symbol)||0})).filter(x=>x.volume>0).sort((a,b)=>b.volume-a.volume);
   const all=[],errors=[];let done=0;const workers=Array.from({length:4},async()=>{while(true){const idx=done;done++;if(idx>=universe.length)return;const item=universe[idx];try{all.push(await binanceAnalyze(item.symbol))}catch(e){errors.push(item.symbol+": "+e.message)}if(done%4===0||done>=universe.length)status.textContent="Binance taranıyor: "+Math.min(done,universe.length)+" / "+universe.length+" · "+all.length+" analiz · "+errors.length+" hata"}});
   await Promise.all(workers);all.sort((a,b)=>b.score-a.score);const signals=all.filter(x=>x.side!=="BEKLE"),show=signals.length?signals:all.filter(x=>x.score>0).slice(0,30);
-  for(const x of show){const tr=document.createElement("tr");[x.symbol,x.side,x.score,x.price,x.rsi,x.trend4h,x.structure1h,x.sweep15m,x.entry,x.stop,x.tp1,x.tp2,x.tp3].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===1)td.style.fontWeight="700";tr.appendChild(td)});body.appendChild(tr)}
+  for(const x of show){const tr=document.createElement("tr");[x.symbol,x.side,x.score,x.price,x.rsi,x.trend4h,x.structure1h,x.sweep15m,x.entry,x.stop,x.tp1,x.tp2,x.tp3].forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":String(v);if(i===1)td.style.fontWeight="700";tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Canlı Binance grafiğini aç";tr.addEventListener("click",()=>openCoinChart({symbol:x.symbol,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,tp1:x.tp1,tp2:x.tp2,tp3:x.tp3,exchange:"BINANCE"}));body.appendChild(tr)}
   if(!show.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama tamamlandı; sinyal koşulları oluşmadı.";tr.appendChild(td);body.appendChild(tr)}
   status.textContent="Tamamlandı: "+all.length+" / "+universe.length+" parite · LONG/SHORT: "+signals.length+" · Veri hatası: "+errors.length+" · "+new Date().toLocaleTimeString("tr-TR");
   if(errors.length)status.textContent+=" · İlk hata: "+errors[0];
@@ -248,7 +248,7 @@ const chartModal=document.getElementById("coinChartModal");
 function openCoinChart(x){
  activeChartSetup={...x};activeBar="15m";
  document.getElementById("coinChartTitle").textContent=x.symbol+" · "+x.direction;
- document.getElementById("coinChartSubtitle").textContent=(x.autoPatterns||[]).length?"Otomatik formasyon çizimi: 15M / 1H / 4H sekmesine göre eşleşen formasyon grafiğe işlenir.":(x.pattern?(x.pattern.name+" · "+x.pattern.direction+" · "+x.pattern.confidence+"/100 · "+x.pattern.detail):"OKX gerçek mum verisi · Tarama anında hesaplanan seviyeler");
+ document.getElementById("coinChartSubtitle").textContent=x.exchange==="BINANCE"?"Binance USDT-M canlı mum grafiği · 15M / 1H / 4H":"OKX gerçek mum verisi · Tarama anında hesaplanan seviyeler";
  document.getElementById("coinChartModal").classList.add("open");
  document.body.style.overflow="hidden";
  document.querySelectorAll("[data-bar]").forEach(b=>b.classList.toggle("selected",b.dataset.bar===activeBar));
@@ -323,13 +323,20 @@ function drawRealChart(rows,setup){
 }
 async function loadCoinChart(){
  if(!activeChartSetup)return;
- const status=document.getElementById("coinChartStatus");status.textContent="OKX mum verileri alınıyor…";
+ const status=document.getElementById("coinChartStatus");
+ const tf=String(activeBar).toLowerCase();
+ status.textContent=(activeChartSetup.exchange==="BINANCE"?"Binance":"OKX")+" "+tf+" mumları alınıyor…";
  try{
-  const symbol=activeChartSetup.symbol.replace(/USDT$/,"-USDT-SWAP");
-  const r=await fetch("/api/klines?symbol="+encodeURIComponent(symbol)+"&bar="+encodeURIComponent(activeBar),{cache:"no-store"});
-  const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");
-  chartCandles=d.data||[];drawRealChart(chartCandles,activeChartSetup);
-  status.textContent=chartCandles.length+" gerçek OKX "+activeBar+" mumu · "+((activeChartSetup.autoPatterns||[]).some(p=>p.timeframe===(activeBar==="4h"?"4H":activeBar==="1h"?"1H":"15M"))?"Sarı çizgiler seçili zaman dilimindeki otomatik formasyonu gösterir.":"Bu zaman diliminde net formasyon adayı yok; işlem seviyeleri korunmuştur.");
+  let rows=[];
+  if(activeChartSetup.exchange==="BINANCE"){
+   rows=await binanceJson("/fapi/v1/klines?symbol="+encodeURIComponent(activeChartSetup.symbol)+"&interval="+tf+"&limit=100");
+  }else{
+   const symbol=activeChartSetup.symbol.replace(/USDT$/,"-USDT-SWAP");
+   const r=await fetch("/api/klines?symbol="+encodeURIComponent(symbol)+"&bar="+encodeURIComponent(tf),{cache:"no-store"});
+   const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||"Grafik verisi alınamadı");rows=d.data||[];
+  }
+  chartCandles=rows;drawRealChart(chartCandles,activeChartSetup);
+  status.textContent=chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Son mum canlı güncellenir.";
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").innerHTML=[
    ["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
@@ -337,5 +344,6 @@ async function loadCoinChart(){
  }catch(e){status.textContent="Grafik hatası: "+e.message}
 }
 window.addEventListener("resize",()=>{if(chartCandles.length&&activeChartSetup)drawRealChart(chartCandles,activeChartSetup)});
+setInterval(()=>{if(chartModal.classList.contains("open")&&activeChartSetup?.exchange==="BINANCE")loadCoinChart()},15000);
 
 </script></body></html>
