@@ -247,7 +247,7 @@ function detectStructure(rows){
  const impulseHigh=dir==="LONG"?last.h:anchor.p,impulseLow=dir==="LONG"?anchor.p:last.l,range=impulseHigh-impulseLow;
  if(!(range>0))return{direction:dir,bos:pivot.p,idm:null,ob:null,fib:null};
  let ob=null;
- for(let i=pivot.i;i>=Math.max(0,pivot.i-12);i--){const q=rows[i];if(dir==="LONG"?q.c<q.o:q.c>q.o){ob={low:q.l,high:q.h,index:i};break}}
+ for(let i=end-1;i>=Math.max(0,end-12);i--){const q=rows[i];if(dir==="LONG"?q.c<q.o:q.c>q.o){ob={low:q.l,high:q.h,index:i};break}}
  const fib=dir==="LONG"?{f236:impulseHigh-range*.236,f382:impulseHigh-range*.382,f50:impulseHigh-range*.5,f618:impulseHigh-range*.618,f786:impulseHigh-range*.786}:{f236:impulseLow+range*.236,f382:impulseLow+range*.382,f50:impulseLow+range*.5,f618:impulseLow+range*.618,f786:impulseLow+range*.786};
  const idmList=dir==="LONG"?lows.filter(x=>x.i>anchor.i&&x.i<pivot.i):highs.filter(x=>x.i>anchor.i&&x.i<pivot.i);
  const idm=idmList.at(-1)?.p??null;
@@ -332,7 +332,7 @@ function drawRealChart(rows,setup){
   {name:"DESTEK",v:levelValue(setup.support),color:"#27c99a"},{name:"DİRENÇ",v:levelValue(setup.resistance),color:"#ff8b65"},
   {name:"BOS",v:levelValue(setup.bos),color:"#4ee6d0"},{name:"IDM",v:levelValue(setup.idm),color:"#ff5a70"},
   {name:"OB ÜST",v:levelValue(setup.obHigh),color:"#a78bfa"},{name:"OB ALT",v:levelValue(setup.obLow),color:"#a78bfa"},
-  {name:"FIB 0.618",v:levelValue(setup.fib618),color:"#f0b35a"},{name:"FIB 0.786",v:levelValue(setup.fib786),color:"#d68cff"}
+  {name:"FIB 0.236",v:levelValue(setup.fib236),color:"#6aa8ff"},{name:"FIB 0.382",v:levelValue(setup.fib382),color:"#f0b35a"},{name:"FIB 0.5",v:levelValue(setup.fib50),color:"#8bd17c"},{name:"FIB 0.618",v:levelValue(setup.fib618),color:"#f0b35a"},{name:"FIB 0.786",v:levelValue(setup.fib786),color:"#d68cff"}
  ].filter(x=>x.v&&(showTradeLevels||!["GİRİŞ","STOP","TP1","TP2","TP3"].includes(x.name)));
  const tfName=activeBar==="4h"?"4H":activeBar==="1h"?"1H":"15M";
  const candidates=Array.isArray(setup.autoPatterns)?setup.autoPatterns:[];
@@ -400,7 +400,7 @@ async function loadCoinChart(){
   const set=activeChartSetup;
   document.getElementById("coinChartLevels").style.display=showTradeLevels?"grid":"none";
   document.getElementById("coinChartLevels").innerHTML=[
-   ["ANLIK",set.price,"#f5c451"],["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["RETEST ALT",set.retestLow,"#ffd166"],["RETEST ÜST",set.retestHigh,"#ffd166"],["BOS",set.bos,"#4ee6d0"],["IDM",set.idm,"#ff5a70"],["OB ALT",set.obLow,"#a78bfa"],["OB ÜST",set.obHigh,"#a78bfa"],["FIB 0.618",set.fib618,"#f0b35a"],["FIB 0.786",set.fib786,"#d68cff"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
+   ["ANLIK",set.price,"#f5c451"],["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["RETEST ALT",set.retestLow,"#ffd166"],["RETEST ÜST",set.retestHigh,"#ffd166"],["BOS",set.bos,"#4ee6d0"],["IDM",set.idm,"#ff5a70"],["OB ALT",set.obLow,"#a78bfa"],["OB ÜST",set.obHigh,"#a78bfa"],["FIB 0.236",set.fib236,"#6aa8ff"],["FIB 0.382",set.fib382,"#f0b35a"],["FIB 0.5",set.fib50,"#8bd17c"],["FIB 0.618",set.fib618,"#f0b35a"],["FIB 0.786",set.fib786,"#d68cff"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
   ].map(([n,v,c])=>'<div class="level-chip"><span style="color:'+c+'">'+n+'</span><b>'+(v==null?"—":fmtPrice(v))+'</b></div>').join("");
  }catch(e){status.textContent="Grafik hatası: "+e.message}
 }
