@@ -80,7 +80,8 @@ fmt(x) => str.tostring(x, format.mintick)
 makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
     '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure + 15M liquidity sweep","score":' + str.tostring(score) + '}'
 
-plot(e4, "Confirmed 4H EMA", color=color.orange, linewidth=2)
+chartEma200 = ta.ema(close, 200)
+plot(chartEma200, "EMA 200", color=color.white, linewidth=2)
 plotshape(longSignal, title="LONG", style=shape.labelup, location=location.belowbar, color=color.green, text="LONG", textcolor=color.white)
 plotshape(shortSignal, title="SHORT", style=shape.labeldown, location=location.abovebar, color=color.red, text="SHORT", textcolor=color.white)
 
