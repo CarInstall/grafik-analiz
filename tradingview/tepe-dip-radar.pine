@@ -74,7 +74,7 @@ clearLevels() =>
     label.delete(stopTag)
     label.delete(tp1Tag)
     label.delete(tp2Tag)
-    label.delete(tp3Tag
+    label.delete(tp3Tag)
 
 fmt(x) => str.tostring(x, format.mintick)
 makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
