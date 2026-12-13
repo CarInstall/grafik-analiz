@@ -59,7 +59,8 @@ plotshape(shortSignal, title="SHORT", style=shape.labeldown, location=location.a
 
 if longSignal
     entry = close
-    stop = entry - atr * stopAtr
+    // LONG: stop her zaman girisin altinda kalir.
+    stop = math.min(entry - atr * stopAtr, entry - syminfo.mintick)
     risk = entry - stop
     tp1 = entry + risk
     tp2 = entry + risk * 2
@@ -69,7 +70,8 @@ if longSignal
 
 if shortSignal
     entry = close
-    stop = entry + atr * stopAtr
+    // SHORT: stop her zaman girisin uzerinde kalir.
+    stop = math.max(entry + atr * stopAtr, entry + syminfo.mintick)
     risk = stop - entry
     tp1 = entry - risk
     tp2 = entry - risk * 2
