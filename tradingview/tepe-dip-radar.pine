@@ -1,64 +1,81 @@
 //@version=6
-indicator("Grafik Analiz | Tepe-Dip Radar", overlay=true, max_labels_count=100)
+indicator("Grafik Analiz | Tepe-Dip Radar MTF", overlay=true, max_labels_count=200)
 
-// Designed for Binance USDⓈ-M perpetual charts (e.g. BINANCE:BTCUSDT.P).
-// Create a TradingView alert using: "Any alert() function call".
-// Send the alert to the Grafik Analiz /api/tradingview-webhook endpoint.
+// Kullanım: Binance USDT-M perpetual grafiğini 15 dakikaya al.
+// 4H ana trend, 1H yapı filtresi, 15M likidite süpürmesi + mum kapanışı.
+// Alarm: Any alert() function call. Otomatik emir göndermez.
 
-groupTrend="Trend & Structure"
-emaLen=input.int(200,"EMA trend filter",minval=20,group=groupTrend)
-pivotLen=input.int(4,"Confirmed swing pivot",minval=2,maxval=12,group=groupTrend)
-rsiLen=input.int(14,"RSI length",minval=2,group=groupTrend)
-atrLen=input.int(14,"ATR length",minval=2,group=groupTrend)
-minScore=input.int(70,"Minimum signal score",minval=50,maxval=100,group=groupTrend)
-rr1=input.float(1.0,"TP1 (R)",minval=.5,step=.25,group=groupTrend)
-rr2=input.float(2.0,"TP2 (R)",minval=1,step=.25,group=groupTrend)
-rr3=input.float(3.0,"TP3 (R)",minval=1.5,step=.25,group=groupTrend)
+g1 = "Üst zaman dilimleri"
+ema4Len = input.int(200, "4H EMA", minval=20, group=g1)
+ema1Len = input.int(50, "1H EMA", minval=10, group=g1)
 
-ema=ta.ema(close,emaLen)
-rsi=ta.rsi(close,rsiLen)
-atr=ta.atr(atrLen)
-ph=ta.pivothigh(high,pivotLen,pivotLen)
-pl=ta.pivotlow(low,pivotLen,pivotLen)
-prevPH=ta.valuewhen(not na(ph),ph,1)
-prevPL=ta.valuewhen(not na(pl),pl,1)
-prevHighRsi=ta.valuewhen(not na(ph),rsi[pivotLen],1)
-prevLowRsi=ta.valuewhen(not na(pl),rsi[pivotLen],1)
-lastPH=ta.valuewhen(not na(ph),ph,0)
-lastPL=ta.valuewhen(not na(pl),pl,0)
-lastHighRsi=ta.valuewhen(not na(ph),rsi[pivotLen],0)
-lastLowRsi=ta.valuewhen(not na(pl),rsi[pivotLen],0)
+g2 = "15 dakika tetik"
+sweepLen = input.int(20, "Likidite aralığı", minval=5, group=g2)
+rsiLen = input.int(14, "RSI", minval=2, group=g2)
+minScore = input.int(70, "Minimum güven puanı", minval=60, maxval=100, group=g2)
+rsiLongMax = input.float(48, "LONG RSI üst sınırı", minval=1, maxval=60, group=g2)
+rsiShortMin = input.float(52, "SHORT RSI alt sınırı", minval=40, maxval=99, group=g2)
 
-// Sweep = wick takes a confirmed swing and candle closes back inside.
-// Divergence compares confirmed swing prices and RSI at those swing bars.
-bearSweep=not na(lastPH) and high>lastPH and close<lastPH
-bullSweep=not na(lastPL) and low<lastPL and close>lastPL
-bearDiv=not na(lastPH) and not na(prevPH) and lastPH>prevPH and lastHighRsi<prevHighRsi
-bullDiv=not na(lastPL) and not na(prevPL) and lastPL<prevPL and lastLowRsi>prevLowRsi
+g3 = "Stop / Hedef"
+atrLen = input.int(14, "ATR", minval=2, group=g3)
+stopAtr = input.float(1.5, "Stop ATR katsayısı", minval=0.25, step=0.25, group=g3)
 
-bearMomentum=close<open and rsi<rsi[1]
-bullMomentum=close>open and rsi>rsi[1]
-shortScore=(bearSweep?35:0)+(bearDiv?30:0)+(bearMomentum?20:0)+(close>ema?15:0)
-longScore=(bullSweep?35:0)+(bullDiv?30:0)+(bullMomentum?20:0)+(close<ema?15:0)
-shortSignal=barstate.isconfirmed and bearSweep and (bearDiv or bearMomentum) and shortScore>=minScore
-longSignal=barstate.isconfirmed and bullSweep and (bullDiv or bullMomentum) and longScore>=minScore
+is15m = timeframe.isminutes and timeframe.multiplier == 15
 
-if shortSignal
-    entry=close
-    stop=math.max(high,entry+atr*.25)
-    risk=stop-entry
-    msg='{"symbol":"'+syminfo.ticker+'","side":"SHORT","price":'+str.tostring(close,format.mintick)+',"entry":'+str.tostring(entry,format.mintick)+',"stop":'+str.tostring(stop,format.mintick)+',"tp1":'+str.tostring(entry-risk*rr1,format.mintick)+',"tp2":'+str.tostring(entry-risk*rr2,format.mintick)+',"tp3":'+str.tostring(entry-risk*rr3,format.mintick)+',"timeframe":"'+timeframe.period+'","pattern":"Liquidity sweep / bearish reversal","score":'+str.tostring(shortScore)+'}'
-    alert(msg,alert.freq_once_per_bar_close)
-    label.new(bar_index,high,"SHORT "+str.tostring(shortScore),style=label.style_label_down,color=color.red,textcolor=color.white)
+// Yalnızca kapanmış 4H ve 1H mumları kullanılır; üst zaman dilimi repaint riski azaltılır.
+c4 = request.security(syminfo.tickerid, "240", close[1], barmerge.gaps_off, barmerge.lookahead_on)
+e4 = request.security(syminfo.tickerid, "240", ta.ema(close, ema4Len)[1], barmerge.gaps_off, barmerge.lookahead_on)
+c1 = request.security(syminfo.tickerid, "60", close[1], barmerge.gaps_off, barmerge.lookahead_on)
+e1 = request.security(syminfo.tickerid, "60", ta.ema(close, ema1Len)[1], barmerge.gaps_off, barmerge.lookahead_on)
+
+trendLong = c4 > e4
+trendShort = c4 < e4
+structureLong = c1 > e1
+structureShort = c1 < e1
+
+priorLow = ta.lowest(low[1], sweepLen)
+priorHigh = ta.highest(high[1], sweepLen)
+sweepDown = low < priorLow and close > priorLow
+sweepUp = high > priorHigh and close < priorHigh
+
+rsi = ta.rsi(close, rsiLen)
+atr = ta.atr(atrLen)
+bullCandle = close > open
+bearCandle = close < open
+
+longScore = (trendLong ? 30 : 0) + (structureLong ? 25 : 0) + (sweepDown ? 25 : 0) + (bullCandle ? 10 : 0) + (rsi <= rsiLongMax ? 10 : 0)
+shortScore = (trendShort ? 30 : 0) + (structureShort ? 25 : 0) + (sweepUp ? 25 : 0) + (bearCandle ? 10 : 0) + (rsi >= rsiShortMin ? 10 : 0)
+
+longSignal = is15m and barstate.isconfirmed and trendLong and structureLong and sweepDown and bullCandle and rsi <= rsiLongMax and longScore >= minScore
+shortSignal = is15m and barstate.isconfirmed and trendShort and structureShort and sweepUp and bearCandle and rsi >= rsiShortMin and shortScore >= minScore
+
+fmt(x) => str.tostring(x, format.mintick)
+makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
+    '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure + 15M liquidity sweep","score":' + str.tostring(score) + '}'
+
+plot(e4, "Confirmed 4H EMA", color=color.orange, linewidth=2)
+plotshape(longSignal, title="LONG", style=shape.labelup, location=location.belowbar, color=color.green, text="LONG", textcolor=color.white)
+plotshape(shortSignal, title="SHORT", style=shape.labeldown, location=location.abovebar, color=color.red, text="SHORT", textcolor=color.white)
 
 if longSignal
-    entry=close
-    stop=math.min(low,entry-atr*.25)
-    risk=entry-stop
-    msg='{"symbol":"'+syminfo.ticker+'","side":"LONG","price":'+str.tostring(close,format.mintick)+',"entry":'+str.tostring(entry,format.mintick)+',"stop":'+str.tostring(stop,format.mintick)+',"tp1":'+str.tostring(entry+risk*rr1,format.mintick)+',"tp2":'+str.tostring(entry+risk*rr2,format.mintick)+',"tp3":'+str.tostring(entry+risk*rr3,format.mintick)+',"timeframe":"'+timeframe.period+'","pattern":"Liquidity sweep / bullish reversal","score":'+str.tostring(longScore)+'}'
-    alert(msg,alert.freq_once_per_bar_close)
-    label.new(bar_index,low,"LONG "+str.tostring(longScore),style=label.style_label_up,color=color.green,textcolor=color.white)
+    entry = close
+    stop = entry - atr * stopAtr
+    risk = entry - stop
+    tp1 = entry + risk
+    tp2 = entry + risk * 2
+    tp3 = entry + risk * 3
+    label.new(bar_index, low, "LONG " + str.tostring(longScore) + "\nGiriş " + fmt(entry) + "\nSL " + fmt(stop) + "\nTP1 " + fmt(tp1) + "\nTP2 " + fmt(tp2) + "\nTP3 " + fmt(tp3), style=label.style_label_up, color=color.green, textcolor=color.white)
+    alert(makeMsg("LONG", entry, stop, tp1, tp2, tp3, longScore), alert.freq_once_per_bar_close)
 
-plot(ema,"EMA 200",color=color.orange)
-plotshape(bearSweep,title="Bearish liquidity sweep",style=shape.triangledown,location=location.abovebar,color=color.red,size=size.tiny)
-plotshape(bullSweep,title="Bullish liquidity sweep",style=shape.triangleup,location=location.belowbar,color=color.lime,size=size.tiny)
+if shortSignal
+    entry = close
+    stop = entry + atr * stopAtr
+    risk = stop - entry
+    tp1 = entry - risk
+    tp2 = entry - risk * 2
+    tp3 = entry - risk * 3
+    label.new(bar_index, high, "SHORT " + str.tostring(shortScore) + "\nGiriş " + fmt(entry) + "\nSL " + fmt(stop) + "\nTP1 " + fmt(tp1) + "\nTP2 " + fmt(tp2) + "\nTP3 " + fmt(tp3), style=label.style_label_down, color=color.red, textcolor=color.white)
+    alert(makeMsg("SHORT", entry, stop, tp1, tp2, tp3, shortScore), alert.freq_once_per_bar_close)
+
+alertcondition(longSignal, title="Tepe-Dip LONG", message="Tepe-Dip Radar LONG")
+alertcondition(shortSignal, title="Tepe-Dip SHORT", message="Tepe-Dip Radar SHORT")
