@@ -108,7 +108,7 @@ function godmode(rows,benchmark){
   return{gm:gm[n-1],...last,history};
 }
 async function baseCandidate(symbol){
- const [r4,r1,r15]=await Promise.all([candles(symbol,"4h",210),candles(symbol,"1h",220),candles(symbol,"15m",60)]);
+ const [r4,r1,r15]=await Promise.all([candles(symbol,"4h",210),candles(symbol,"1h",220),candles(symbol,"15m",1000)]);
  if(r4.length<200||r1.length<50||r15.length<21)throw new Error("MTF aday taraması için yetersiz mum");
  const c4=r4.map(x=>x.c),c1=r1.map(x=>x.c),c15=r15.map(x=>x.c);
  const e4=emaSeries(c4,200).at(-1),e1=emaSeries(c1,50).at(-1),e1_200=emaSeries(c1,200).at(-1),rv=rsiSeries(c15,14).at(-1);
@@ -161,7 +161,7 @@ async function analyze(symbol,benchmark){
  if(candidate.side==="BEKLE")return{symbol,side:"BEKLE",score:candidate.score,price:candidate.last.c,reason:"Ön taramada LONG/SHORT adayı yok"};
  const rows=candidate.r15;
  if(rows.length<100||benchmark.length<100)throw new Error("Godmode/UT Bot için yetersiz mum verisi");
- const u=utBot(rows),g=godmode(rows,benchmark),i=rows.length-1,bar=rows[i],round=x=>x==null||!Number.isFinite(x)?null:Number(x.toPrecision(8));
+ const alignedBenchmark=benchmark.slice(-rows.length);\n const u=utBot(rows),g=godmode(rows,alignedBenchmark),i=rows.length-1,bar=rows[i],round=x=>x==null||!Number.isFinite(x)?null:Number(x.toPrecision(8));
  // UT Bot confirmation is directional state, not a requirement for a fresh crossover on this exact candle.
  const utConfirmed=candidate.side==="LONG"?(u.position===1&&bar.c>u.trailingStop):(u.position===-1&&bar.c<u.trailingStop);
  // Godmode confirmation: LONG from its oversold/support regime; SHORT from its overbought/resistance regime.
