@@ -26,7 +26,7 @@
 <div id="coinChartModal" class="chart-modal" role="dialog" aria-modal="true" aria-label="Coin grafik analizi">
  <div class="chart-dialog">
   <div class="chart-head"><div><h2 id="coinChartTitle">Coin grafiği</h2><div id="coinChartSubtitle" class="hint"></div></div><button id="closeCoinChart" type="button">KAPAT ✕</button></div>
-  <div class="chart-tabs"><button type="button" data-bar="15m" class="selected">15M</button><button type="button" data-bar="1h">1H</button><button type="button" data-bar="4h">4H</button></div>
+  <div class="chart-tabs"><button type="button" data-bar="15m" class="selected">15M</button><button type="button" data-bar="1h">1H</button><button type="button" data-bar="4h">4H</button><button type="button" id="toggleTradeLevels" style="background:#176b50;color:#fff;margin-left:auto">EMİR SEVİYELERİNİ GÖSTER</button></div>
   <div class="chart-canvas-wrap"><canvas id="coinChartCanvas" class="chart-canvas"></canvas></div>
   <div id="coinChartLevels" class="level-grid"></div>
   <div id="coinChartStatus" class="chart-status">Grafik bekleniyor…</div>
@@ -243,11 +243,11 @@ async function runBinanceRadar(){
 }
 document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
 setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a.checked)runBinanceRadar()},120000);
-let activeChartSetup=null, chartCandles=[], activeBar="15m";
+let activeChartSetup=null, chartCandles=[], activeBar="15m", showTradeLevels=false;
 const chartModal=document.getElementById("coinChartModal");
 let liveChartRefresh=null;
 function openCoinChart(x){
- activeChartSetup={...x};activeBar="15m";
+ activeChartSetup={...x};activeBar="15m";showTradeLevels=false;updateTradeLevelButton();
  document.getElementById("coinChartTitle").textContent=x.symbol+" · "+(x.direction||x.side||"");
  activeChartSetup.entry=x.entry??x.price??null;
  activeChartSetup.stopLoss=x.stopLoss??x.stop??null;
@@ -260,6 +260,8 @@ function openCoinChart(x){
  liveChartRefresh=setInterval(()=>{if(chartModal.classList.contains("open"))loadCoinChart()},15000);
 }
 function closeCoinChart(){if(liveChartRefresh){clearInterval(liveChartRefresh);liveChartRefresh=null;}chartModal.classList.remove("open");document.body.style.overflow="";}
+function updateTradeLevelButton(){const b=document.getElementById("toggleTradeLevels");if(!b)return;b.textContent=showTradeLevels?"EMİR SEVİYELERİNİ GİZLE":"EMİR SEVİYELERİNİ GÖSTER";b.style.background=showTradeLevels?"#7b3044":"#176b50";}
+document.getElementById("toggleTradeLevels").addEventListener("click",()=>{showTradeLevels=!showTradeLevels;updateTradeLevelButton();if(chartCandles.length&&activeChartSetup)drawRealChart(chartCandles,activeChartSetup);const box=document.getElementById("coinChartLevels");if(box)box.style.display=showTradeLevels?"grid":"none";});
 document.getElementById("closeCoinChart").addEventListener("click",closeCoinChart);
 chartModal.addEventListener("click",e=>{if(e.target===chartModal)closeCoinChart()});
 document.addEventListener("keydown",e=>{if(e.key==="Escape")closeCoinChart()});
@@ -281,7 +283,7 @@ function drawRealChart(rows,setup){
   {name:"RETEST",v:levelValue(setup.retestPrice),color:"#ffd166"},
   {name:"DESTEK",v:levelValue(setup.support),color:"#27c99a"},
   {name:"DİRENÇ",v:levelValue(setup.resistance),color:"#ff8b65"}
- ].filter(x=>x.v);
+ ].filter(x=>x.v && (showTradeLevels || !["GİRİŞ","STOP","TP1","TP2","TP3"].includes(x.name)));
  const tfName=activeBar==="4h"?"4H":activeBar==="1h"?"1H":"15M";
  const candidates=Array.isArray(setup.autoPatterns)?setup.autoPatterns:[];
  const pattern=candidates.find(p=>p.timeframe===tfName)||((setup.pattern?.timeframe===tfName)?setup.pattern:null);
@@ -343,6 +345,7 @@ async function loadCoinChart(){
   chartCandles=rows;drawRealChart(chartCandles,activeChartSetup);
   status.textContent=chartCandles.length+" mum · "+(activeChartSetup.exchange==="BINANCE"?"Binance USDT-M":"OKX")+" "+tf+" · Grafik 15 saniyede bir yenilenir.";
   const set=activeChartSetup;
+  document.getElementById("coinChartLevels").style.display=showTradeLevels?"grid":"none";
   document.getElementById("coinChartLevels").innerHTML=[
    ["GİRİŞ",set.entry,"#55a9ff"],["STOP",set.stopLoss,"#ff5577"],["TP1",set.tp1,"#35d39a"],["TP2",set.tp2,"#35d39a"],["TP3",set.tp3,"#35d39a"],["RETEST",set.retestPrice,"#ffd166"],["DESTEK",set.support,"#27c99a"],["DİRENÇ",set.resistance,"#ff8b65"]
   ].map(([n,v,c])=>'<div class="level-chip"><span style="color:'+c+'">'+n+'</span><b>'+(v==null?"—":fmtPrice(v))+'</b></div>').join("");
