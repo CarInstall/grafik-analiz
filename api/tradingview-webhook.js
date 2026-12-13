@@ -2,9 +2,9 @@ export default async function handler(req,res){
   res.setHeader("Content-Type","application/json; charset=utf-8");
   res.setHeader("Cache-Control","no-store");
   if(req.method!=="POST")return res.status(405).json({ok:false,error:"POST required"});
-  const secret=process.env.TV_WEBHOOK_SECRET;
+  const secret=String(process.env.TV_WEBHOOK_SECRET||"").trim();
   if(!secret)return res.status(503).json({ok:false,error:"TV_WEBHOOK_SECRET is not configured"});
-  const supplied=String(req.headers["x-tv-secret"]||req.query?.key||"");
+  const supplied=String(req.headers["x-tv-secret"]||req.query?.key||"").trim();
   if(supplied.length!==secret.length||!cryptoSafeEqual(supplied,secret))return res.status(401).json({ok:false,error:"Unauthorized"});
   const token=process.env.TELEGRAM_BOT_TOKEN,chat=process.env.TELEGRAM_CHAT_ID;
   if(!token||!chat)return res.status(503).json({ok:false,error:"Telegram secrets are not configured"});
