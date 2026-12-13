@@ -1,5 +1,5 @@
 //@version=6
-indicator("Grafik Analiz | Tepe-Dip Radar MTF", overlay=true, max_labels_count=200, max_lines_count=500)
+indicator("Grafik Analiz | Tepe-Dip Radar MTF", overlay=true, max_labels_count=100, max_lines_count=100)
 
 // Kullanım: Binance USDT-M perpetual grafiğini 15 dakikaya al.
 // 4H ana trend, 1H yapı filtresi, 15M likidite süpürmesi + mum kapanışı.
@@ -21,7 +21,7 @@ atrLen = input.int(14, "ATR", minval=2, group=g3)
 stopAtr = input.float(1.5, "Stop ATR katsayısı (yedek)", minval=0.25, step=0.25, group=g3)
 stopLookback = input.int(20, "Stop için önceki tepe/dip bar sayısı", minval=5, maxval=100, group=g3)
 minStopPct = input.float(2.0, "Minimum stop mesafesi (%)", minval=0.5, maxval=10, step=0.25, group=g3)
-labelOffset = input.int(20, "Sağdaki fiyat etiketlerinin uzaklığı", minval=5, maxval=100, group=g3)
+labelOffset = input.int(80, "Sağdaki fiyat etiketlerinin uzaklığı (mum)", minval=20, maxval=300, group=g3)
 
 is15m = timeframe.isminutes and timeframe.multiplier == 15
 
@@ -52,6 +52,30 @@ shortScore = (trendShort ? 30 : 0) + (structureShort ? 25 : 0) + (sweepUp ? 25 :
 longSignal = is15m and barstate.isconfirmed and trendLong and structureLong and sweepDown and bullCandle and rsi <= rsiLongMax and longScore >= minScore
 shortSignal = is15m and barstate.isconfirmed and trendShort and structureShort and sweepUp and bearCandle and rsi >= rsiShortMin and shortScore >= minScore
 
+// Yalnizca en son sinyalin emir seviyelerini tut.
+var line entryLine = na
+var line stopLine = na
+var line tp1Line = na
+var line tp2Line = na
+var line tp3Line = na
+var label entryTag = na
+var label stopTag = na
+var label tp1Tag = na
+var label tp2Tag = na
+var label tp3Tag = na
+
+clearLevels() =>
+    line.delete(entryLine)
+    line.delete(stopLine)
+    line.delete(tp1Line)
+    line.delete(tp2Line)
+    line.delete(tp3Line)
+    label.delete(entryTag)
+    label.delete(stopTag)
+    label.delete(tp1Tag)
+    label.delete(tp2Tag)
+    label.delete(tp3Tag
+
 fmt(x) => str.tostring(x, format.mintick)
 makeMsg(side, entry, stop, tp1, tp2, tp3, score) =>
     '{"symbol":"' + syminfo.ticker + '","side":"' + side + '","price":' + fmt(close) + ',"entry":' + fmt(entry) + ',"stop":' + fmt(stop) + ',"tp1":' + fmt(tp1) + ',"tp2":' + fmt(tp2) + ',"tp3":' + fmt(tp3) + ',"timeframe":"15","pattern":"4H trend + 1H structure + 15M liquidity sweep","score":' + str.tostring(score) + '}'
@@ -71,17 +95,18 @@ if longSignal
     tp1 = entry + risk
     tp2 = entry + risk * 2
     tp3 = entry + risk * 3
-    // Seviyeleri grafik boyunca yatay cizgiyle goster; fiyat etiketleri sagda.
-    line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
-    line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
-    line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
-    line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
-    line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
-    label.new(bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
-    label.new(bar_index + labelOffset, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
-    label.new(bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
-    label.new(bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
-    label.new(bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
+    clearLevels()
+    // Emir cizgileri tum grafik boyunca uzar; etiketler grafik sagina tasinir.
+    entryLine := line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
+    stopLine := line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
+    tp1Line := line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
+    tp2Line := line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
+    tp3Line := line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
+    entryTag := label.new(last_bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), xloc=xloc.bar_index, style=label.style_label_left, color=color.blue, textcolor=color.white)
+    stopTag := label.new(last_bar_index + labelOffset, stop, "STOP  " + fmt(stop), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white)
+    tp1Tag := label.new(last_bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black)
+    tp2Tag := label.new(last_bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), xloc=xloc.bar_index, style=label.style_label_left, color=color.green, textcolor=color.white)
+    tp3Tag := label.new(last_bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), xloc=xloc.bar_index, style=label.style_label_left, color=color.teal, textcolor=color.white)
     alert(makeMsg("LONG", entry, stop, tp1, tp2, tp3, longScore), alert.freq_once_per_bar_close)
 
 if shortSignal
@@ -95,17 +120,18 @@ if shortSignal
     tp1 = entry - risk
     tp2 = entry - risk * 2
     tp3 = entry - risk * 3
-    // Seviyeleri grafik boyunca yatay cizgiyle goster; fiyat etiketleri sagda.
-    line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
-    line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
-    line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
-    line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
-    line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
-    label.new(bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), style=label.style_label_left, color=color.blue, textcolor=color.white)
-    label.new(bar_index + labelOffset, stop, "STOP  " + fmt(stop), style=label.style_label_left, color=color.red, textcolor=color.white)
-    label.new(bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), style=label.style_label_left, color=color.lime, textcolor=color.black)
-    label.new(bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), style=label.style_label_left, color=color.green, textcolor=color.white)
-    label.new(bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), style=label.style_label_left, color=color.teal, textcolor=color.white)
+    clearLevels()
+    // Emir cizgileri tum grafik boyunca uzar; etiketler grafik sagina tasinir.
+    entryLine := line.new(bar_index, entry, bar_index + 1, entry, extend=extend.right, color=color.blue, width=2)
+    stopLine := line.new(bar_index, stop, bar_index + 1, stop, extend=extend.right, color=color.red, width=2)
+    tp1Line := line.new(bar_index, tp1, bar_index + 1, tp1, extend=extend.right, color=color.lime, width=2)
+    tp2Line := line.new(bar_index, tp2, bar_index + 1, tp2, extend=extend.right, color=color.green, width=2)
+    tp3Line := line.new(bar_index, tp3, bar_index + 1, tp3, extend=extend.right, color=color.teal, width=2)
+    entryTag := label.new(last_bar_index + labelOffset, entry, "GIRIS  " + fmt(entry), xloc=xloc.bar_index, style=label.style_label_left, color=color.blue, textcolor=color.white)
+    stopTag := label.new(last_bar_index + labelOffset, stop, "STOP  " + fmt(stop), xloc=xloc.bar_index, style=label.style_label_left, color=color.red, textcolor=color.white)
+    tp1Tag := label.new(last_bar_index + labelOffset, tp1, "TP1  " + fmt(tp1), xloc=xloc.bar_index, style=label.style_label_left, color=color.lime, textcolor=color.black)
+    tp2Tag := label.new(last_bar_index + labelOffset, tp2, "TP2  " + fmt(tp2), xloc=xloc.bar_index, style=label.style_label_left, color=color.green, textcolor=color.white)
+    tp3Tag := label.new(last_bar_index + labelOffset, tp3, "TP3  " + fmt(tp3), xloc=xloc.bar_index, style=label.style_label_left, color=color.teal, textcolor=color.white)
     alert(makeMsg("SHORT", entry, stop, tp1, tp2, tp3, shortScore), alert.freq_once_per_bar_close)
 
 alertcondition(longSignal, title="Tepe-Dip LONG", message="Tepe-Dip Radar LONG")
