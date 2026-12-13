@@ -274,32 +274,34 @@ async function runBinanceRadar(){
  if(binanceRadarBusy)return;
  binanceRadarBusy=true;
  const btn=document.getElementById("binanceRadarStart"),status=document.getElementById("binanceRadarStatus"),body=document.getElementById("binanceRadarRows");
- btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="Binance USDT-M pariteleri alınıyor…";updateTerminalOverview([],"TARANIYOR");
- let scanned=0,total=0,signals=0,errors=0,offset=0,passes=0,allResults=[];
+ btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="İlk 100 Binance USDT-M paritesi taranıyor…";updateTerminalOverview([],"TARANIYOR");
+ let scanned=0,errors=0,offset=0,passes=0,allResults=[];
+ const TARGET=100;
  try{
-  let done=false;
-  while(!done&&passes<30){
-   const r=await fetch("/api/binance-tepe-dip?offset="+offset+"&batchSize=8",{cache:"no-store"});
+  while(scanned<TARGET&&passes<10){
+   const size=Math.min(10,TARGET-scanned);
+   const r=await fetch("/api/binance-tepe-dip?offset="+offset+"&batchSize="+size,{cache:"no-store"});
    const d=await r.json();
    if(!r.ok||!d.ok)throw new Error(d.error||"API yanıt vermedi (HTTP "+r.status+")");
-   total=d.universeTotal||total;scanned+=d.scanned||0;errors+=d.errors?.length||0;offset=d.nextOffset??(offset+(d.scanned||0));done=!!d.done||!d.scanned;passes++;
    const batch=d.results||[];allResults.push(...batch);
-   signals+=batch.filter(x=>x.side==="LONG"||x.side==="SHORT").length;
-   for(const x of batch){
-    const tr=document.createElement("tr"),vals=[x.symbol,x.side,x.side==="BEKLE"?"—":"UT BOT + GODMODE",x.price,x.godmode?.value,x.godmode?.supportLow,x.godmode?.resistanceHigh,x.godmode?.breakoutConfirmed?"KIRILIM ONAYLI":"—",x.entry,x.stop,x.tp1,x.tp2,x.tp3];
-    vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);if(i===1){td.style.fontWeight="700";td.style.color=x.side==="LONG"?"#4de0ad":x.side==="SHORT"?"#ff718c":"#ffd36b"}tr.appendChild(td)});
-    tr.style.cursor="pointer";tr.title="UT Bot + Godmode analiz grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,exchange:"BINANCE"}));body.appendChild(tr);
+   scanned+=d.scanned||0;errors+=d.errors?.length||0;offset=d.nextOffset??(offset+(d.scanned||0));passes++;
+   const active=batch.filter(x=>x.side==="LONG"||x.side==="SHORT");
+   for(const x of active){
+    const tr=document.createElement("tr"),vals=[x.symbol,x.side,"UT BOT + GODMODE",x.price,x.godmode?.value,x.godmode?.supportLow,x.godmode?.resistanceHigh,x.godmode?.breakoutConfirmed?"KIRILIM ONAYLI":"—",x.entry,x.stop,x.tp1,x.tp2,x.tp3];
+    vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8))):String(v);if(i===1){td.style.fontWeight="700";td.style.color=x.side==="LONG"?"#4de0ad":"#ff718c"}tr.appendChild(td)});
+    tr.style.cursor="pointer";tr.title="UT Bot + Godmode onaylı sinyal grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,side:x.side,entry:x.entry,stopLoss:x.stop,exchange:"BINANCE"}));body.appendChild(tr);
    }
-   status.textContent="Binance taranıyor: "+scanned+" / "+total+" parite · Analiz: "+(scanned-errors)+" · LONG/SHORT: "+signals+" · Hata: "+errors;
+   status.textContent="Tarama: "+scanned+" / 100 coin · Onaylı LONG/SHORT: "+active.length+" · Veri hatası: "+errors;
+   if(d.done)break;
   }
-  if(!done)throw new Error("Tarama tamamlanamadı; güvenlik sınırına ulaşıldı.");
-  if(!body.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Hiçbir parite analiz edilemedi. API hata ayrıntılarını kontrol et.";tr.appendChild(td);body.appendChild(tr)}
-  status.textContent="Tamamlandı: "+scanned+" / "+total+" parite · LONG/SHORT: "+signals+" · Veri hatası: "+errors+" · "+new Date().toLocaleTimeString("tr-TR");
+  const longs=allResults.filter(x=>x.side==="LONG").length,shorts=allResults.filter(x=>x.side==="SHORT").length;
+  if(!longs&&!shorts){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="İlk 100 coinde UT Bot + Godmode koşullarını aynı anda sağlayan LONG/SHORT sinyali bulunamadı.";tr.appendChild(td);body.appendChild(tr)}
+  status.textContent="Tamamlandı: "+scanned+" / 100 coin tarandı · LONG: "+longs+" · SHORT: "+shorts+" · Veri hatası: "+errors+" · "+new Date().toLocaleTimeString("tr-TR");
   updateTerminalOverview(allResults,"UT BOT + GODMODE");
  }catch(e){
   status.textContent="Tarama hatası: "+e.message;
-  const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama durdu: "+e.message;tr.appendChild(td);body.appendChild(tr);
- }finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="BINANCE'İ TARA"}
+  if(!body.children.length){const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=13;td.textContent="Tarama durdu: "+e.message;tr.appendChild(td);body.appendChild(tr)}
+ }finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="İLK 100 COİNİ TARA"}
 }
 document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
 setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a&&a.checked)runBinanceRadar()},120000);
