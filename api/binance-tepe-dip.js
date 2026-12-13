@@ -34,11 +34,11 @@ async function candles(symbol, interval, limit) {
 }
 async function analyze(symbol) {
   const [r4,r1,r15]=await Promise.all([
-    candles(symbol,"4h",210),candles(symbol,"1h",60),candles(symbol,"15m",40)
+    candles(symbol,"4h",210),candles(symbol,"1h",220),candles(symbol,"15m",40)
   ]);
   if(r4.length<200||r1.length<50||r15.length<21) throw new Error("Yetersiz mum verisi");
   const c4=r4.map(x=>x.c), c1=r1.map(x=>x.c), c15=r15.map(x=>x.c);
-  const e4=ema(c4,200), e1=ema(c1,50), rv=rsi(c15,14), av=atr(r15,14);
+  const e4=ema(c4,200), e1=ema(c1,50), e1_200=ema(c1,200), rv=rsi(c15,14), av=atr(r15,14);
   const last=r15.at(-1), prior=r15.slice(-21,-1);
   const priorLow=Math.min(...prior.map(x=>x.l)), priorHigh=Math.max(...prior.map(x=>x.h));
   const sweepDown=last.l<priorLow&&last.c>priorLow;
@@ -47,10 +47,29 @@ async function analyze(symbol) {
   const trendLong=c4.at(-1)>e4, trendShort=c4.at(-1)<e4;
   const structureLong=c1.at(-1)>e1, structureShort=c1.at(-1)<e1;
   const longScore=(trendLong?30:0)+(structureLong?25:0)+(sweepDown?25:0)+(bull?10:0)+(rv<=48?10:0);
-  const shortScore=(trendShort?30:0)+(structureShort?25:0)+(sweepUp?25:0)+(bear?10:0)+(rv>=52?10:0);
+
+  // 1H direnç + EMA200 reddi ve ayı yutan mum mevcut SHORT puanlamasına eklenir.
+  // Ayrı sinyal kategorisi oluşturulmaz; sonuç yine mevcut SHORT sinyalidir.
+  const last1=r1.at(-1), prev1=r1.at(-2);
+  const ema200Reject=!!(e1_200 && last1.h>=e1_200*0.997 && last1.c<e1_200 && last1.c<last1.o);
+  const bearishEngulf=!!(prev1 && prev1.c>prev1.o && last1.c<last1.o &&
+    last1.o>=prev1.c && last1.c<=prev1.o);
+  const priorResistance=Math.max(...r1.slice(-25,-1).map(x=>x.h));
+  const resistanceReject=last1.h>=priorResistance*0.997 && last1.c<priorResistance;
+  const rejection15m=last.c<last.o && last.c<r15.at(-2).l;
+  const rejectionScore=(bearishEngulf?25:0)+(ema200Reject?25:0)+
+    (resistanceReject?20:0)+(rejection15m?15:0)+(trendShort?10:0)+
+    (structureShort?5:0);
+  const shortScore=Math.max(
+    (trendShort?30:0)+(structureShort?25:0)+(sweepUp?25:0)+(bear?10:0)+(rv>=52?10:0),
+    rejectionScore
+  );
   let side=null,score=0;
   if(trendLong&&structureLong&&sweepDown&&bull&&rv<=48&&longScore>=70){side="LONG";score=longScore;}
-  if(trendShort&&structureShort&&sweepUp&&bear&&rv>=52&&shortScore>=70){side="SHORT";score=shortScore;}
+  if((trendShort&&structureShort&&sweepUp&&bear&&rv>=52&&shortScore>=70) ||
+     (bearishEngulf&&ema200Reject&&resistanceReject&&rejectionScore>=70)){
+    side="SHORT";score=shortScore;
+  }
   const entry=last.c;
   let stop=null,tp1=null,tp2=null,tp3=null;
   if(side==="LONG"){
@@ -63,7 +82,7 @@ async function analyze(symbol) {
     const risk=stop-entry;tp1=entry-risk;tp2=entry-risk*2;tp3=entry-risk*3;
   }
   const round=x=>x==null?null:Number(x.toPrecision(8));
-  return {symbol,side:side||"BEKLE",score:side?score:Math.max(longScore,shortScore),price:round(entry),entry:side?round(entry):null,stop:round(stop),tp1:round(tp1),tp2:round(tp2),tp3:round(tp3),rsi:round(rv),trend4h:trendLong?"YUKARI":trendShort?"AŞAĞI":"NÖTR",structure1h:structureLong?"YUKARI":structureShort?"AŞAĞI":"NÖTR",sweep15m:side==="LONG"?"AŞAĞI SÜPÜRME":side==="SHORT"?"YUKARI SÜPÜRME":sweepDown?"AŞAĞI ADAY":sweepUp?"YUKARI ADAY":"YOK",candleTime:last.t,updatedAt:new Date().toISOString()};
+  return {symbol,side:side||"BEKLE",score:side?score:Math.max(longScore,shortScore),price:round(entry),entry:side?round(entry):null,stop:round(stop),tp1:round(tp1),tp2:round(tp2),tp3:round(tp3),rsi:round(rv),trend4h:trendLong?"YUKARI":trendShort?"AŞAĞI":"NÖTR",structure1h:structureLong?"YUKARI":structureShort?"AŞAĞI":"NÖTR",sweep15m:side==="LONG"?"AŞAĞI SÜPÜRME":side==="SHORT"?"YUKARI SÜPÜRME":sweepDown?"AŞAĞI ADAY":sweepUp?"YUKARI ADAY":"YOK",bearishEngulf,ema200Reject,resistanceReject,rejection15m,rejectionScore,ema200_1h:round(e1_200),candleTime:last.t,updatedAt:new Date().toISOString()};
 }
 export default async function handler(req,res){
   res.setHeader("Access-Control-Allow-Origin","*");
@@ -85,6 +104,6 @@ export default async function handler(req,res){
       results.push(...batch.filter(Boolean));
     }
     results.sort((a,b)=>b.score-a.score);
-    return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"Tepe-Dip Radar MTF",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{ema4h:200,ema1h:50,sweepLookback15m:20,rsi:14,longRsiMax:48,shortRsiMin:52,minScore:70,stopMinPct:2,targetR:[1,2,3],closedCandlesOnly:true},updatedAt:new Date().toISOString()});
+    return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"Tepe-Dip Radar MTF",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{ema4h:200,ema1h:50,ema200_1h_rejection:true,bearishEngulfing:true,resistanceRejection:true,sweepLookback15m:20,rsi:14,longRsiMax:48,shortRsiMin:52,minScore:70,stopMinPct:2,targetR:[1,2,3],closedCandlesOnly:true},updatedAt:new Date().toISOString()});
   }catch(e){return res.status(502).json({ok:false,error:e.message||"Binance bağlantı hatası"});}
 }
