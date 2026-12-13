@@ -287,7 +287,7 @@ async function runBinanceRadar(){
     vals.forEach((v,i)=>{const td=document.createElement("td");td.textContent=v==null?"—":typeof v==="number"?String(Number(v.toPrecision(8)))+(i===4?"%":i===6?"x":""):String(v);if(i===1){td.style.fontWeight="700";td.style.color=x.side==="LONG"?"#4de0ad":x.side==="SHORT"?"#ff718c":"#ffd36b"}if(i===7)td.style.color=x.utBotState==="YUKARI"?"#4de0ad":x.utBotState==="AŞAĞI"?"#ff718c":"#ffd36b";if(i===8)td.style.color=x.godmode==="DESTEK BÖLGESİ"?"#4de0ad":x.godmode==="DİRENÇ BÖLGESİ"?"#ff718c":"#ffd36b";if(i===11)td.style.fontWeight="700";tr.appendChild(td)});
     tr.style.cursor="pointer";tr.title="Coin grafiğini aç";tr.addEventListener("click",()=>openCoinChart({...x,direction:x.side,exchange:"BINANCE"}));body.appendChild(tr);
    }
-   for(const e of (d.errors||[])){errors++;const tr=document.createElement("tr");[e.symbol,"VERİ YOK","—","—","—","—","—",e.error].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});body.appendChild(tr)}
+   for(const e of (d.errors||[])){errors++;const tr=document.createElement("tr");[e.symbol,"VERİ YOK","—","—","—","—","—","—","—","—","—",e.error].forEach(v=>{const td=document.createElement("td");td.textContent=v;tr.appendChild(td)});body.appendChild(tr)}
    scanned+=d.scanned||0;offset=d.nextOffset??(offset+(d.scanned||0));
    status.textContent="Taranan: "+scanned+" / 100 · Listelenen: "+(analyzed+errors)+" · LONG uyumu: "+longs+" · SHORT uyumu: "+shorts+" · Veri hatası: "+errors;
    if(!d.scanned)throw new Error("Binance yeni coin döndürmedi; tarama durduruldu.");
