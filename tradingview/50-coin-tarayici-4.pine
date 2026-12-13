@@ -1,0 +1,255 @@
+//@version=6
+indicator("Grafik Analiz | 50 Coin Tarayici 4/4", overlay=false, dynamic_requests=true)
+
+// Binance USDT-M sembollerini inputlardan degistirebilirsin.
+// 4H EMA200 trend + 1H EMA50 yapi + 15M likidite sweep / RSI / mum teyidi.
+// Her coin icin 3 zaman dilimi istegi: 13 coin = 39 benzersiz istek (40 sinirinin altinda).
+// Alarm: Any alert() function call. Grafik 15 dakikada acik olmali.
+// TP: girisin %2.5'i | STOP: girisin %2'si. Otomatik emir gondermez.
+
+sym1 = input.symbol("BINANCE:ENAUSDT", "01 ENAUSDT")
+sym2 = input.symbol("BINANCE:WLDUSDT", "02 WLDUSDT")
+sym3 = input.symbol("BINANCE:GALAUSDT", "03 GALAUSDT")
+sym4 = input.symbol("BINANCE:SANDUSDT", "04 SANDUSDT")
+sym5 = input.symbol("BINANCE:MANAUSDT", "05 MANAUSDT")
+sym6 = input.symbol("BINANCE:CRVUSDT", "06 CRVUSDT")
+sym7 = input.symbol("BINANCE:MKRUSDT", "07 MKRUSDT")
+sym8 = input.symbol("BINANCE:PENDLEUSDT", "08 PENDLEUSDT")
+sym9 = input.symbol("BINANCE:RUNEUSDT", "09 RUNEUSDT")
+sym10 = input.symbol("BINANCE:1000SATSUSDT", "10 1000SATSUSDT")
+sym11 = input.symbol("BINANCE:ORDIUSDT", "11 ORDIUSDT")
+
+if timeframe.isminutes and timeframe.multiplier == 15
+    
+        [c4_0, e4_0] = request.security(sym1, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_0, e1_0] = request.security(sym1, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_0, o15_0, rsi_0, lo_0, hi_0] = request.security(sym1, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_0 = request.security(sym1, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_0 = request.security(sym1, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_0 = (c4_0 > e4_0 ? 30 : 0) + (c1_0 > e1_0 ? 25 : 0) + (swL_0 ? 25 : 0) + (c15_0 > o15_0 ? 10 : 0) + (rsi_0 <= 48 ? 10 : 0)
+        sScore_0 = (c4_0 < e4_0 ? 30 : 0) + (c1_0 < e1_0 ? 25 : 0) + (swS_0 ? 25 : 0) + (c15_0 < o15_0 ? 10 : 0) + (rsi_0 >= 52 ? 10 : 0)
+        goL_0 = barstate.isconfirmed and c4_0 > e4_0 and c1_0 > e1_0 and swL_0 and c15_0 > o15_0 and rsi_0 <= 48 and lScore_0 >= 70
+        goS_0 = barstate.isconfirmed and c4_0 < e4_0 and c1_0 < e1_0 and swS_0 and c15_0 < o15_0 and rsi_0 >= 52 and sScore_0 >= 70
+        if goL_0
+            en = c15_0
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym1, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_0, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_0) + '}', alert.freq_all)
+        if goS_0
+            en = c15_0
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym1, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_0, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_0) + '}', alert.freq_all)
+    
+    
+        [c4_1, e4_1] = request.security(sym2, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_1, e1_1] = request.security(sym2, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_1, o15_1, rsi_1, lo_1, hi_1] = request.security(sym2, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_1 = request.security(sym2, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_1 = request.security(sym2, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_1 = (c4_1 > e4_1 ? 30 : 0) + (c1_1 > e1_1 ? 25 : 0) + (swL_1 ? 25 : 0) + (c15_1 > o15_1 ? 10 : 0) + (rsi_1 <= 48 ? 10 : 0)
+        sScore_1 = (c4_1 < e4_1 ? 30 : 0) + (c1_1 < e1_1 ? 25 : 0) + (swS_1 ? 25 : 0) + (c15_1 < o15_1 ? 10 : 0) + (rsi_1 >= 52 ? 10 : 0)
+        goL_1 = barstate.isconfirmed and c4_1 > e4_1 and c1_1 > e1_1 and swL_1 and c15_1 > o15_1 and rsi_1 <= 48 and lScore_1 >= 70
+        goS_1 = barstate.isconfirmed and c4_1 < e4_1 and c1_1 < e1_1 and swS_1 and c15_1 < o15_1 and rsi_1 >= 52 and sScore_1 >= 70
+        if goL_1
+            en = c15_1
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym2, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_1, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_1) + '}', alert.freq_all)
+        if goS_1
+            en = c15_1
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym2, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_1, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_1) + '}', alert.freq_all)
+    
+    
+        [c4_2, e4_2] = request.security(sym3, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_2, e1_2] = request.security(sym3, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_2, o15_2, rsi_2, lo_2, hi_2] = request.security(sym3, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_2 = request.security(sym3, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_2 = request.security(sym3, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_2 = (c4_2 > e4_2 ? 30 : 0) + (c1_2 > e1_2 ? 25 : 0) + (swL_2 ? 25 : 0) + (c15_2 > o15_2 ? 10 : 0) + (rsi_2 <= 48 ? 10 : 0)
+        sScore_2 = (c4_2 < e4_2 ? 30 : 0) + (c1_2 < e1_2 ? 25 : 0) + (swS_2 ? 25 : 0) + (c15_2 < o15_2 ? 10 : 0) + (rsi_2 >= 52 ? 10 : 0)
+        goL_2 = barstate.isconfirmed and c4_2 > e4_2 and c1_2 > e1_2 and swL_2 and c15_2 > o15_2 and rsi_2 <= 48 and lScore_2 >= 70
+        goS_2 = barstate.isconfirmed and c4_2 < e4_2 and c1_2 < e1_2 and swS_2 and c15_2 < o15_2 and rsi_2 >= 52 and sScore_2 >= 70
+        if goL_2
+            en = c15_2
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym3, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_2, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_2) + '}', alert.freq_all)
+        if goS_2
+            en = c15_2
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym3, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_2, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_2) + '}', alert.freq_all)
+    
+    
+        [c4_3, e4_3] = request.security(sym4, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_3, e1_3] = request.security(sym4, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_3, o15_3, rsi_3, lo_3, hi_3] = request.security(sym4, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_3 = request.security(sym4, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_3 = request.security(sym4, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_3 = (c4_3 > e4_3 ? 30 : 0) + (c1_3 > e1_3 ? 25 : 0) + (swL_3 ? 25 : 0) + (c15_3 > o15_3 ? 10 : 0) + (rsi_3 <= 48 ? 10 : 0)
+        sScore_3 = (c4_3 < e4_3 ? 30 : 0) + (c1_3 < e1_3 ? 25 : 0) + (swS_3 ? 25 : 0) + (c15_3 < o15_3 ? 10 : 0) + (rsi_3 >= 52 ? 10 : 0)
+        goL_3 = barstate.isconfirmed and c4_3 > e4_3 and c1_3 > e1_3 and swL_3 and c15_3 > o15_3 and rsi_3 <= 48 and lScore_3 >= 70
+        goS_3 = barstate.isconfirmed and c4_3 < e4_3 and c1_3 < e1_3 and swS_3 and c15_3 < o15_3 and rsi_3 >= 52 and sScore_3 >= 70
+        if goL_3
+            en = c15_3
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym4, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_3, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_3) + '}', alert.freq_all)
+        if goS_3
+            en = c15_3
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym4, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_3, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_3) + '}', alert.freq_all)
+    
+    
+        [c4_4, e4_4] = request.security(sym5, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_4, e1_4] = request.security(sym5, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_4, o15_4, rsi_4, lo_4, hi_4] = request.security(sym5, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_4 = request.security(sym5, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_4 = request.security(sym5, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_4 = (c4_4 > e4_4 ? 30 : 0) + (c1_4 > e1_4 ? 25 : 0) + (swL_4 ? 25 : 0) + (c15_4 > o15_4 ? 10 : 0) + (rsi_4 <= 48 ? 10 : 0)
+        sScore_4 = (c4_4 < e4_4 ? 30 : 0) + (c1_4 < e1_4 ? 25 : 0) + (swS_4 ? 25 : 0) + (c15_4 < o15_4 ? 10 : 0) + (rsi_4 >= 52 ? 10 : 0)
+        goL_4 = barstate.isconfirmed and c4_4 > e4_4 and c1_4 > e1_4 and swL_4 and c15_4 > o15_4 and rsi_4 <= 48 and lScore_4 >= 70
+        goS_4 = barstate.isconfirmed and c4_4 < e4_4 and c1_4 < e1_4 and swS_4 and c15_4 < o15_4 and rsi_4 >= 52 and sScore_4 >= 70
+        if goL_4
+            en = c15_4
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym5, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_4, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_4) + '}', alert.freq_all)
+        if goS_4
+            en = c15_4
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym5, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_4, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_4) + '}', alert.freq_all)
+    
+    
+        [c4_5, e4_5] = request.security(sym6, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_5, e1_5] = request.security(sym6, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_5, o15_5, rsi_5, lo_5, hi_5] = request.security(sym6, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_5 = request.security(sym6, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_5 = request.security(sym6, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_5 = (c4_5 > e4_5 ? 30 : 0) + (c1_5 > e1_5 ? 25 : 0) + (swL_5 ? 25 : 0) + (c15_5 > o15_5 ? 10 : 0) + (rsi_5 <= 48 ? 10 : 0)
+        sScore_5 = (c4_5 < e4_5 ? 30 : 0) + (c1_5 < e1_5 ? 25 : 0) + (swS_5 ? 25 : 0) + (c15_5 < o15_5 ? 10 : 0) + (rsi_5 >= 52 ? 10 : 0)
+        goL_5 = barstate.isconfirmed and c4_5 > e4_5 and c1_5 > e1_5 and swL_5 and c15_5 > o15_5 and rsi_5 <= 48 and lScore_5 >= 70
+        goS_5 = barstate.isconfirmed and c4_5 < e4_5 and c1_5 < e1_5 and swS_5 and c15_5 < o15_5 and rsi_5 >= 52 and sScore_5 >= 70
+        if goL_5
+            en = c15_5
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym6, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_5, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_5) + '}', alert.freq_all)
+        if goS_5
+            en = c15_5
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym6, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_5, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_5) + '}', alert.freq_all)
+    
+    
+        [c4_6, e4_6] = request.security(sym7, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_6, e1_6] = request.security(sym7, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_6, o15_6, rsi_6, lo_6, hi_6] = request.security(sym7, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_6 = request.security(sym7, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_6 = request.security(sym7, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_6 = (c4_6 > e4_6 ? 30 : 0) + (c1_6 > e1_6 ? 25 : 0) + (swL_6 ? 25 : 0) + (c15_6 > o15_6 ? 10 : 0) + (rsi_6 <= 48 ? 10 : 0)
+        sScore_6 = (c4_6 < e4_6 ? 30 : 0) + (c1_6 < e1_6 ? 25 : 0) + (swS_6 ? 25 : 0) + (c15_6 < o15_6 ? 10 : 0) + (rsi_6 >= 52 ? 10 : 0)
+        goL_6 = barstate.isconfirmed and c4_6 > e4_6 and c1_6 > e1_6 and swL_6 and c15_6 > o15_6 and rsi_6 <= 48 and lScore_6 >= 70
+        goS_6 = barstate.isconfirmed and c4_6 < e4_6 and c1_6 < e1_6 and swS_6 and c15_6 < o15_6 and rsi_6 >= 52 and sScore_6 >= 70
+        if goL_6
+            en = c15_6
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym7, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_6, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_6) + '}', alert.freq_all)
+        if goS_6
+            en = c15_6
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym7, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_6, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_6) + '}', alert.freq_all)
+    
+    
+        [c4_7, e4_7] = request.security(sym8, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_7, e1_7] = request.security(sym8, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_7, o15_7, rsi_7, lo_7, hi_7] = request.security(sym8, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_7 = request.security(sym8, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_7 = request.security(sym8, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_7 = (c4_7 > e4_7 ? 30 : 0) + (c1_7 > e1_7 ? 25 : 0) + (swL_7 ? 25 : 0) + (c15_7 > o15_7 ? 10 : 0) + (rsi_7 <= 48 ? 10 : 0)
+        sScore_7 = (c4_7 < e4_7 ? 30 : 0) + (c1_7 < e1_7 ? 25 : 0) + (swS_7 ? 25 : 0) + (c15_7 < o15_7 ? 10 : 0) + (rsi_7 >= 52 ? 10 : 0)
+        goL_7 = barstate.isconfirmed and c4_7 > e4_7 and c1_7 > e1_7 and swL_7 and c15_7 > o15_7 and rsi_7 <= 48 and lScore_7 >= 70
+        goS_7 = barstate.isconfirmed and c4_7 < e4_7 and c1_7 < e1_7 and swS_7 and c15_7 < o15_7 and rsi_7 >= 52 and sScore_7 >= 70
+        if goL_7
+            en = c15_7
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym8, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_7, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_7) + '}', alert.freq_all)
+        if goS_7
+            en = c15_7
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym8, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_7, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_7) + '}', alert.freq_all)
+    
+    
+        [c4_8, e4_8] = request.security(sym9, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_8, e1_8] = request.security(sym9, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_8, o15_8, rsi_8, lo_8, hi_8] = request.security(sym9, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_8 = request.security(sym9, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_8 = request.security(sym9, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_8 = (c4_8 > e4_8 ? 30 : 0) + (c1_8 > e1_8 ? 25 : 0) + (swL_8 ? 25 : 0) + (c15_8 > o15_8 ? 10 : 0) + (rsi_8 <= 48 ? 10 : 0)
+        sScore_8 = (c4_8 < e4_8 ? 30 : 0) + (c1_8 < e1_8 ? 25 : 0) + (swS_8 ? 25 : 0) + (c15_8 < o15_8 ? 10 : 0) + (rsi_8 >= 52 ? 10 : 0)
+        goL_8 = barstate.isconfirmed and c4_8 > e4_8 and c1_8 > e1_8 and swL_8 and c15_8 > o15_8 and rsi_8 <= 48 and lScore_8 >= 70
+        goS_8 = barstate.isconfirmed and c4_8 < e4_8 and c1_8 < e1_8 and swS_8 and c15_8 < o15_8 and rsi_8 >= 52 and sScore_8 >= 70
+        if goL_8
+            en = c15_8
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym9, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_8, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_8) + '}', alert.freq_all)
+        if goS_8
+            en = c15_8
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym9, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_8, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_8) + '}', alert.freq_all)
+    
+    
+        [c4_9, e4_9] = request.security(sym10, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_9, e1_9] = request.security(sym10, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_9, o15_9, rsi_9, lo_9, hi_9] = request.security(sym10, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_9 = request.security(sym10, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_9 = request.security(sym10, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_9 = (c4_9 > e4_9 ? 30 : 0) + (c1_9 > e1_9 ? 25 : 0) + (swL_9 ? 25 : 0) + (c15_9 > o15_9 ? 10 : 0) + (rsi_9 <= 48 ? 10 : 0)
+        sScore_9 = (c4_9 < e4_9 ? 30 : 0) + (c1_9 < e1_9 ? 25 : 0) + (swS_9 ? 25 : 0) + (c15_9 < o15_9 ? 10 : 0) + (rsi_9 >= 52 ? 10 : 0)
+        goL_9 = barstate.isconfirmed and c4_9 > e4_9 and c1_9 > e1_9 and swL_9 and c15_9 > o15_9 and rsi_9 <= 48 and lScore_9 >= 70
+        goS_9 = barstate.isconfirmed and c4_9 < e4_9 and c1_9 < e1_9 and swS_9 and c15_9 < o15_9 and rsi_9 >= 52 and sScore_9 >= 70
+        if goL_9
+            en = c15_9
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym10, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_9, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_9) + '}', alert.freq_all)
+        if goS_9
+            en = c15_9
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym10, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_9, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_9) + '}', alert.freq_all)
+    
+    
+        [c4_10, e4_10] = request.security(sym11, "240", [close[1], ta.ema(close, 200)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c1_10, e1_10] = request.security(sym11, "60", [close[1], ta.ema(close, 50)[1]], barmerge.gaps_off, barmerge.lookahead_on)
+        [c15_10, o15_10, rsi_10, lo_10, hi_10] = request.security(sym11, "15", [close, open, ta.rsi(close, 14), ta.lowest(low[1], 20), ta.highest(high[1], 20)], barmerge.gaps_off, barmerge.lookahead_off)
+        swL_10 = request.security(sym11, "15", low < ta.lowest(low[1], 20) and close > ta.lowest(low[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        swS_10 = request.security(sym11, "15", high > ta.highest(high[1], 20) and close < ta.highest(high[1], 20), barmerge.gaps_off, barmerge.lookahead_off)
+        lScore_10 = (c4_10 > e4_10 ? 30 : 0) + (c1_10 > e1_10 ? 25 : 0) + (swL_10 ? 25 : 0) + (c15_10 > o15_10 ? 10 : 0) + (rsi_10 <= 48 ? 10 : 0)
+        sScore_10 = (c4_10 < e4_10 ? 30 : 0) + (c1_10 < e1_10 ? 25 : 0) + (swS_10 ? 25 : 0) + (c15_10 < o15_10 ? 10 : 0) + (rsi_10 >= 52 ? 10 : 0)
+        goL_10 = barstate.isconfirmed and c4_10 > e4_10 and c1_10 > e1_10 and swL_10 and c15_10 > o15_10 and rsi_10 <= 48 and lScore_10 >= 70
+        goS_10 = barstate.isconfirmed and c4_10 < e4_10 and c1_10 < e1_10 and swS_10 and c15_10 < o15_10 and rsi_10 >= 52 and sScore_10 >= 70
+        if goL_10
+            en = c15_10
+            st = en * 0.98
+            tp = en * 1.025
+            alert('{"symbol":"' + str.replace_all(sym11, "BINANCE:", "") + '","side":"LONG","price":' + str.tostring(c15_10, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(lScore_10) + '}', alert.freq_all)
+        if goS_10
+            en = c15_10
+            st = en * 1.02
+            tp = en * 0.975
+            alert('{"symbol":"' + str.replace_all(sym11, "BINANCE:", "") + '","side":"SHORT","price":' + str.tostring(c15_10, format.mintick) + ',"entry":' + str.tostring(en, format.mintick) + ',"stop":' + str.tostring(st, format.mintick) + ',"tp1":' + str.tostring(tp, format.mintick) + ',"tp2":' + str.tostring(tp, format.mintick) + ',"tp3":' + str.tostring(tp, format.mintick) + ',"timeframe":"15","pattern":"50 coin scanner 4 | 4H+1H+15M","score":' + str.tostring(sScore_10) + '}', alert.freq_all)
+    
+else if barstate.islast
+    label.new(bar_index, 0, "Bu tarayiciyi 15 dakikalik grafikte kullan.", style=label.style_label_center, textcolor=color.white, color=color.red)
