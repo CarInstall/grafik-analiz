@@ -6,83 +6,63 @@ async function get(path) {
   if (!r.ok) throw new Error("Binance API " + r.status + ": " + path);
   return r.json();
 }
-function ema(values, length) {
-  if (values.length < length) return null;
-  const k = 2 / (length + 1);
-  let v = values.slice(0, length).reduce((a,b)=>a+b,0)/length;
-  for (let i=length;i<values.length;i++) v = values[i]*k + v*(1-k);
-  return v;
-}
-function rsi(values, length=14) {
-  if (values.length <= length) return null;
-  let gain=0, loss=0;
-  for(let i=1;i<=length;i++){const d=values[i]-values[i-1];if(d>0)gain+=d;else loss-=d;}
-  let ag=gain/length, al=loss/length;
-  for(let i=length+1;i<values.length;i++){const d=values[i]-values[i-1];ag=(ag*(length-1)+Math.max(d,0))/length;al=(al*(length-1)+Math.max(-d,0))/length;}
-  return al===0?100:100-100/(1+ag/al);
-}
-function atr(rows, length=14) {
-  if(rows.length<length+1)return null;
-  const tr=[];
-  for(let i=1;i<rows.length;i++)tr.push(Math.max(rows[i].h-rows[i].l,Math.abs(rows[i].h-rows[i-1].c),Math.abs(rows[i].l-rows[i-1].c)));
-  return tr.slice(-length).reduce((a,b)=>a+b,0)/length;
+function atrSeries(rows, length) {
+  const out = Array(rows.length).fill(null);
+  if (rows.length <= length) return out;
+  const tr = [];
+  for (let i = 0; i < rows.length; i++) {
+    if (i === 0) tr.push(rows[i].h - rows[i].l);
+    else tr.push(Math.max(rows[i].h - rows[i].l, Math.abs(rows[i].h - rows[i-1].c), Math.abs(rows[i].l - rows[i-1].c)));
+  }
+  let value = tr.slice(0, length).reduce((a,b)=>a+b,0) / length;
+  out[length-1] = value;
+  for (let i = length; i < rows.length; i++) {
+    value = (value * (length - 1) + tr[i]) / length;
+    out[i] = value;
+  }
+  return out;
 }
 async function candles(symbol, interval, limit) {
   const a=await get("/fapi/v1/klines?symbol="+symbol+"&interval="+interval+"&limit="+limit);
-  // Discard the still-forming candle: only completed bars can trigger a signal.
+  // UT Bot signals are evaluated only on completed candles.
   return a.slice(0,-1).map(x=>({t:+x[0],o:+x[1],h:+x[2],l:+x[3],c:+x[4],v:+x[5]}));
 }
+function utBot(rows, keyvalue=3, atrperiod=10) {
+  if (rows.length < atrperiod + 2) throw new Error("UT Bot için yetersiz mum verisi");
+  const atrs=atrSeries(rows,atrperiod);
+  const stops=Array(rows.length).fill(0);
+  const positions=Array(rows.length).fill(0);
+  for(let i=0;i<rows.length;i++){
+    const src=rows[i].c, prevSrc=i>0?rows[i-1].c:0;
+    const prevStop=i>0?(stops[i-1]||0):0;
+    const loss=keyvalue*(atrs[i]||0);
+    if(src>prevStop && prevSrc>prevStop) stops[i]=Math.max(prevStop,src-loss);
+    else if(src<prevStop && prevSrc<prevStop) stops[i]=Math.min(prevStop,src+loss);
+    else if(src>prevStop) stops[i]=src-loss;
+    else stops[i]=src+loss;
+    positions[i]=(i>0 && prevSrc<prevStop && src>prevStop)?1:
+      (i>0 && prevSrc>prevStop && src<prevStop)?-1:
+      (i>0?(positions[i-1]||0):0);
+  }
+  const i=rows.length-1, prev=i-1;
+  const buy=rows[i].c>stops[i] && rows[prev].c<=stops[prev];
+  const sell=rows[i].c<stops[i] && rows[prev].c>=stops[prev];
+  return {side:buy?"LONG":sell?"SHORT":"BEKLE",buy,sell,price:rows[i].c,trailingStop:stops[i],position:positions[i],atr:atrs[i],candleTime:rows[i].t};
+}
 async function analyze(symbol) {
-  const [r4,r1,r15]=await Promise.all([
-    candles(symbol,"4h",210),candles(symbol,"1h",220),candles(symbol,"15m",40)
-  ]);
-  if(r4.length<200||r1.length<50||r15.length<21) throw new Error("Yetersiz mum verisi");
-  const c4=r4.map(x=>x.c), c1=r1.map(x=>x.c), c15=r15.map(x=>x.c);
-  const e4=ema(c4,200), e1=ema(c1,50), e1_200=ema(c1,200), rv=rsi(c15,14), av=atr(r15,14);
-  const last=r15.at(-1), prior=r15.slice(-21,-1);
-  const priorLow=Math.min(...prior.map(x=>x.l)), priorHigh=Math.max(...prior.map(x=>x.h));
-  const sweepDown=last.l<priorLow&&last.c>priorLow;
-  const sweepUp=last.h>priorHigh&&last.c<priorHigh;
-  const bull=last.c>last.o, bear=last.c<last.o;
-  const trendLong=c4.at(-1)>e4, trendShort=c4.at(-1)<e4;
-  const structureLong=c1.at(-1)>e1, structureShort=c1.at(-1)<e1;
-  const longScore=(trendLong?30:0)+(structureLong?25:0)+(sweepDown?25:0)+(bull?10:0)+(rv<=48?10:0);
-
-  // 1H direnç + EMA200 reddi ve ayı yutan mum mevcut SHORT puanlamasına eklenir.
-  // Ayrı sinyal kategorisi oluşturulmaz; sonuç yine mevcut SHORT sinyalidir.
-  const last1=r1.at(-1), prev1=r1.at(-2);
-  const ema200Reject=!!(e1_200 && last1.h>=e1_200*0.997 && last1.c<e1_200 && last1.c<last1.o);
-  const bearishEngulf=!!(prev1 && prev1.c>prev1.o && last1.c<last1.o &&
-    last1.o>=prev1.c && last1.c<=prev1.o);
-  const priorResistance=Math.max(...r1.slice(-25,-1).map(x=>x.h));
-  const resistanceReject=last1.h>=priorResistance*0.997 && last1.c<priorResistance;
-  const rejection15m=last.c<last.o && last.c<r15.at(-2).l;
-  const rejectionScore=(bearishEngulf?25:0)+(ema200Reject?25:0)+
-    (resistanceReject?20:0)+(rejection15m?15:0)+(trendShort?10:0)+
-    (structureShort?5:0);
-  const shortScore=Math.max(
-    (trendShort?30:0)+(structureShort?25:0)+(sweepUp?25:0)+(bear?10:0)+(rv>=52?10:0),
-    rejectionScore
-  );
-  let side=null,score=0;
-  if(trendLong&&structureLong&&sweepDown&&bull&&rv<=48&&longScore>=70){side="LONG";score=longScore;}
-  if((trendShort&&structureShort&&sweepUp&&bear&&rv>=52&&shortScore>=70) ||
-     (bearishEngulf&&ema200Reject&&resistanceReject&&rejectionScore>=70)){
-    side="SHORT";score=shortScore;
-  }
-  const entry=last.c;
-  let stop=null,tp1=null,tp2=null,tp3=null;
-  if(side==="LONG"){
-    const swing=Math.min(...r15.slice(-21,-1).map(x=>x.l))-Math.max((av||entry*.01)*.1,entry*.000001);
-    stop=Math.min(swing,entry*.98);
-    const risk=entry-stop;tp1=entry+risk;tp2=entry+risk*2;tp3=entry+risk*3;
-  } else if(side==="SHORT"){
-    const swing=Math.max(...r15.slice(-21,-1).map(x=>x.h))+Math.max((av||entry*.01)*.1,entry*.000001);
-    stop=Math.max(swing,entry*1.02);
-    const risk=stop-entry;tp1=entry-risk;tp2=entry-risk*2;tp3=entry-risk*3;
-  }
+  const rows=await candles(symbol,"15m",300);
+  if(rows.length<20) throw new Error("Yetersiz mum verisi");
+  const signal=utBot(rows,3,10);
   const round=x=>x==null?null:Number(x.toPrecision(8));
-  return {symbol,side:side||"BEKLE",score:side?score:Math.max(longScore,shortScore),price:round(entry),entry:side?round(entry):null,stop:round(stop),tp1:round(tp1),tp2:round(tp2),tp3:round(tp3),rsi:round(rv),trend4h:trendLong?"YUKARI":trendShort?"AŞAĞI":"NÖTR",structure1h:structureLong?"YUKARI":structureShort?"AŞAĞI":"NÖTR",sweep15m:side==="LONG"?"AŞAĞI SÜPÜRME":side==="SHORT"?"YUKARI SÜPÜRME":sweepDown?"AŞAĞI ADAY":sweepUp?"YUKARI ADAY":"YOK",bearishEngulf,ema200Reject,resistanceReject,rejection15m,rejectionScore,ema200_1h:round(e1_200),candleTime:last.t,updatedAt:new Date().toISOString()};
+  return {
+    symbol,side:signal.side,score:signal.side==="BEKLE"?0:100,
+    price:round(signal.price),entry:signal.side==="BEKLE"?null:round(signal.price),
+    stop:null,tp1:null,tp2:null,tp3:null,
+    utBotBuy:signal.buy,utBotSell:signal.sell,
+    trailingStop:round(signal.trailingStop),atr:round(signal.atr),
+    position:signal.position,keyvalue:3,atrPeriod:10,timeframe:"15m",
+    candleTime:signal.candleTime,updatedAt:new Date().toISOString()
+  };
 }
 export default async function handler(req,res){
   res.setHeader("Access-Control-Allow-Origin","*");
@@ -104,6 +84,6 @@ export default async function handler(req,res){
       results.push(...batch.filter(Boolean));
     }
     results.sort((a,b)=>b.score-a.score);
-    return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"Tepe-Dip Radar MTF",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{ema4h:200,ema1h:50,ema200_1h_rejection:true,bearishEngulfing:true,resistanceRejection:true,sweepLookback15m:20,rsi:14,longRsiMax:48,shortRsiMin:52,minScore:70,stopMinPct:2,targetR:[1,2,3],closedCandlesOnly:true},updatedAt:new Date().toISOString()});
+    return res.status(200).json({ok:true,exchange:"Binance USDT-M Futures",strategy:"UT Bot",universeTotal:universe.length,scanned:selected.length,analyzed:results.length,offset,nextOffset:offset+selected.length,done:offset+selected.length>=universe.length,batchSize,results,signals:results.filter(x=>x.side!=="BEKLE"),errors:errors.slice(0,10),rules:{indicator:"UT Bot",keyvalue:3,atrPeriod:10,timeframe:"15m",signal:"close crossover ATR trailing stop",closedCandlesOnly:true},updatedAt:new Date().toISOString()});
   }catch(e){return res.status(502).json({ok:false,error:e.message||"Binance bağlantı hatası"});}
 }
