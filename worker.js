@@ -17,7 +17,7 @@ async function bybitFallback(path) {
     const interval = intervalMap.get ? intervalMap.get(p.get("interval")) : intervalMap[p.get("interval")];
     if (!interval) throw new Error("Bybit yedek veri: desteklenmeyen zaman dilimi.");
     url.pathname = "/v5/market/kline";
-    url.search = new URLSearchParams({ category:"linear", symbol:p.get("symbol"), interval, limit:p.get("limit") || "100" });
+    url.search = new URLSearchParams({ category:"linear", symbol:p.get("symbol"), interval, limit:p.get("limit") || "100" }).toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit kline HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
@@ -29,7 +29,7 @@ async function bybitFallback(path) {
   }
   if (path === "/fapi/v1/exchangeInfo") {
     url.pathname = "/v5/market/instruments-info";
-    url.search = new URLSearchParams({ category:"linear", limit:"1000" });
+    url.search = new URLSearchParams({ category:"linear", limit:"1000" }).toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit enstrüman HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
@@ -37,7 +37,7 @@ async function bybitFallback(path) {
   }
   if (path === "/fapi/v1/ticker/24hr") {
     url.pathname = "/v5/market/tickers";
-    url.search = new URLSearchParams({ category:"linear" });
+    url.search = new URLSearchParams({ category:"linear" }).toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit ticker HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
