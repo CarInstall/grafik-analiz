@@ -279,6 +279,7 @@ Yalnızca JSON döndür, markdown kullanma. Şema:
     if (!item.data) throw new Error(item.label + " grafik eksik.");
     const match = item.data.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
     if (!match) throw new Error(item.label + " grafik formatı geçersiz.");
+    // @ts-ignore - Gemini REST API accepts inlineData parts; editor typings are narrower.
     parts.push({ inlineData: { mimeType: match[1], data: match[2] } });
   }
   const model = "gemini-3.5-flash-lite";
