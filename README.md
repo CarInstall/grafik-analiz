@@ -3,12 +3,12 @@
 ## Mimari
 - GitHub Pages: arayüz (index.html)
 - Cloudflare Worker: API (worker.js)
-- Piyasa verisi: Binance USD-M Futures
+- Piyasa verisi: Bybit V5 USDT Linear Perpetual (Cloudflare Worker üzerinden)
 - Görsel analiz: Google Gemini API (GEMINI_API_KEY Worker secret)
 
 ## İlk sürüm özellikleri
-- En yüksek hacimli 15 USDT sürekli vadeli sözleşmede tarama
-- 4H / 1H / 15M EMA, RSI, hacim ve yakın destek/direnç kırılım puanlaması
+- Bybit USDT Linear Perpetual piyasasında 24 saatlik hacme göre ilk 15 sözleşmenin taranması
+- 15 dakikalık kapanmış mumlarda UT Bot + Godmode bölge kırılımı teyidi; teyitsiz kayıtlar TAKİP olarak gösterilir
 - Arayüz açıkken 60 saniyede otomatik tarama
 - Üç zaman dilimi ekran görüntüsünü Gemini ile analiz etme
 - LONG / SHORT / TAKİP sınıflandırması ve işlem planı alanları
@@ -20,6 +20,13 @@
 3. Settings → Variables and Secrets bölümünde GEMINI_API_KEY adlı secret tanımla.
 4. Worker URL'sinde /health ve /scanner uç noktalarını kontrol et.
 
+## Otomatik Telegram taraması
+- Worker tarafındaki `scheduled` handler, en yüksek hacimli 15 USDT perpetual sözleşmeyi tarar.
+- Yalnızca doğrulanmış LONG/SHORT sinyalleri Telegram'a gönderilir; TAKİP kayıtları bildirim oluşturmaz.
+- Tekrarlı bildirimleri engellemek için `SIGNAL_DEDUPE` adlı Workers KV binding gerekir.
+- Zamanlanmış taramanın çalışması için Cloudflare Worker ayarlarında Cron Trigger tanımlanmalıdır. Kodda scheduled handler bulunması tek başına Cron Trigger oluşturmaz.
+- Gerekli Worker secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`; görsel analiz için ayrıca `GEMINI_API_KEY`.
+
 ## API uç noktaları
 - GET /health
 - GET /scanner
@@ -28,6 +35,6 @@
 
 ## Güvenlik ve sınırlar
 - API anahtarını tarayıcıya veya GitHub deposuna koyma; yalnızca Cloudflare Secret olarak sakla.
-- Tarayıcı Binance Futures piyasa verisini okur, emir göndermez.
+- Piyasa verisi Cloudflare Worker tarafından Bybit V5 API üzerinden alınır; emir gönderilmez.
 - İlk sürüm Cloudflare ücretsiz Worker alt istek sınırına uygun olması için 15 sözleşmeyle sınırlıdır.
 - Teknik sinyaller olasılık senaryosudur; finansal tavsiye veya kazanç garantisi değildir.
