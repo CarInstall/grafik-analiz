@@ -344,9 +344,9 @@ export default {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "USDT perpetual piyasa verisi (Bybit API yedeği)", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "4H EMA200 + 1H EMA50 + 15M sweep + RSI + candle confirmation" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/telegram-test" && request.method === "POST") {
-        if (!env.TELEGRAM_TEST_KEY) return json({ ok:false, error:"TELEGRAM_TEST_KEY Secret tanımlanmamış." }, 503);
+        if (!env.GEMINI_API_KEY) return json({ ok:false, error:"GEMINI_API_KEY Secret tanımlanmamış." }, 503);
         const supplied = request.headers.get("Authorization") || "";
-        if (supplied !== "Bearer " + env.TELEGRAM_TEST_KEY) return json({ ok:false, error:"Yetkisiz istek." }, 401);
+        if (supplied !== "Bearer " + env.GEMINI_API_KEY) return json({ ok:false, error:"Yetkisiz istek." }, 401);
         await sendTelegram(env, "✅ Telegram bağlantı testi başarılı.\\nWorker: chart-pattern-ai-api\\nZaman: " + new Date().toISOString());
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
