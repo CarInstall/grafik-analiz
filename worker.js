@@ -97,7 +97,8 @@ async function analyzeSignalSymbol(symbol, ticker) {
   }));
   const ut = calcUt(bars);
   const god = calcGodmode(bars);
-  const levels = calcGodmodeLevels(bars, god);
+  // Kırılım mumunu kendi direnç/destek bölgesinin hesabına katma (look-ahead önleme).
+  const levels = calcGodmodeLevels(bars.slice(0, -1), god.slice(0, -1));
   const i = bars.length - 1, prev = i - 1;
   if (prev < 1) return null;
   const candle = bars[i], prior = bars[prev];
@@ -174,9 +175,13 @@ async function scheduledScan(env) {
         "\n📊 Hacim oranı: " + signal.volumeRatio +
         "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
         "\nUT Bot + Godmode bölge kırılımı teyidi. Otomatik emir gönderilmez.";
-      await sendTelegram(env, msg);
-      await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
-      sent++;
+      try {
+        await sendTelegram(env, msg);
+        await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
+        sent++;
+      } catch (error) {
+        errors.push(signal.symbol + " Telegram: " + error.message);
+      }
     }
   }
   return { scanned: top.length, sent, errors: errors.slice(0,10) };
