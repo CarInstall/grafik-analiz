@@ -41,7 +41,7 @@ async function bybitFallback(path) {
     url.pathname = "/v5/market/instruments-info";
     url.search = new URLSearchParams({ category:"linear", limit:"1000" }).toString().toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
-    const data = await response.json();
+    const data = await readApiJson(response, "Bybit enstrüman API");
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit enstrüman HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
     return { symbols:(data.result.list || []).filter(x => x.quoteCoin === "USDT" && x.contractType === "LinearPerpetual").map(x => ({ symbol:x.symbol, status:x.status === "Trading" ? "TRADING" : x.status, contractType:"PERPETUAL", quoteAsset:x.quoteCoin })) };
   }
@@ -49,7 +49,7 @@ async function bybitFallback(path) {
     url.pathname = "/v5/market/tickers";
     url.search = new URLSearchParams({ category:"linear" }).toString().toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
-    const data = await response.json();
+    const data = await readApiJson(response, "Bybit ticker API");
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit ticker HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
     return (data.result.list || []).map(x => ({ symbol:x.symbol, quoteVolume:x.turnover24h || "0", priceChangePercent:(Number(x.price24hPcnt || 0)*100).toString() }));
   }
