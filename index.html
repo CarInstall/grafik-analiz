@@ -274,7 +274,7 @@ async function runBinanceRadar(){
  if(binanceRadarBusy)return;
  binanceRadarBusy=true;
  const btn=document.getElementById("binanceRadarStart"),status=document.getElementById("binanceRadarStatus"),body=document.getElementById("binanceRadarRows");
- btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="Hacme göre ilk 100 Binance USDT-M coin taranıyor… İlk 10 sonuç bekleniyor.";updateTerminalOverview([],"TARANIYOR");
+ btn.disabled=true;btn.textContent="TARANIYOR…";body.replaceChildren();status.textContent="Hacme göre ilk 100 Binance USDT-M coin taranıyor… İlk 10 sonuç bekleniyor.";
  let offset=0,scanned=0,analyzed=0,errors=0,longs=0,shorts=0;
  try{
   while(offset<100){
@@ -294,7 +294,7 @@ async function runBinanceRadar(){
    if(d.done)break;
   }
   status.textContent="TAMAMLANDI: "+scanned+" / 100 coin tarandı ve listelendi · LONG uyumu: "+longs+" · SHORT uyumu: "+shorts+" · Veri hatası: "+errors+" · "+new Date().toLocaleTimeString("tr-TR");
-  updateTerminalOverview([{side:"LONG"},...Array(Math.max(0,longs-1)).fill({side:"LONG"}),...Array(shorts).fill({side:"SHORT"})],"UT BOT + GODMODE");
+
  }catch(e){status.textContent="Tarama hatası: "+e.message}
  finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="İLK 100 COİNİ TARA"}
 }
