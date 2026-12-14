@@ -79,58 +79,34 @@ async function getKlines(symbol, interval, limit = 100) {
 
 function calcEma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;let v=a.slice(0,n).reduce((x,y)=>x+y,0)/n,k=2/(n+1);o[n-1]=v;for(let i=n;i<a.length;i++){v=a[i]*k+v*(1-k);o[i]=v}return o}
 function calcRma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;let v=a.slice(0,n).reduce((x,y)=>x+y,0)/n;o[n-1]=v;for(let i=n;i<a.length;i++){v=(v*(n-1)+a[i])/n;o[i]=v}return o}
-function calcUt(bars){const c=bars.map(x=>x.close),tr=bars.map((x,i)=>i?Math.max(x.high-x.low,Math.abs(x.high-bars[i-1].close),Math.abs(x.low-bars[i-1].close)):x.high-x.low),atr=calcRma(tr,10),out=[],marks=[];let prev=0,pos=0;for(let i=0;i<bars.length;i++){const loss=3*(atr[i]||0),src=c[i],prior=i?c[i-1]:src;let stop;if(i&&src>prev&&prior>prev)stop=Math.max(prev,src-loss);else if(i&&src<prev&&prior<prev)stop=Math.min(prev,src+loss);else stop=src>prev?src-loss:src+loss;if(i&&prior<prev&&src>prev)pos=1;else if(i&&prior>prev&&src<prev)pos=-1;out.push({time:bars[i].time,value:stop});if(i&&prior<=prev&&src>stop)marks.push({time:bars[i].time,position:"belowBar",color:"#27cf91",shape:"arrowUp",text:"UT AL"});if(i&&prior>=prev&&src<stop)marks.push({time:bars[i].time,position:"aboveBar",color:"#ff647c",shape:"arrowDown",text:"UT SAT"});prev=stop}return {line:out,marks,pos}}
-function calcGodmode(bars){const src=bars.map(x=>(x.high+x.low+x.close)/3),n=src.length,L0=9,L1=26,L2=13,chg=src.map((v,i)=>i?v-src[i-1]:0),den=src.map((v,i)=>i?(v+src[i-1])/2:v),pc=chg.map((v,i)=>den[i]?v/den[i]:0),ma0=calcEma(pc,L0),ma1=calcEma(ma0.map(v=>v??0),L1),abs=src.map((v,i)=>i?Math.abs(v-src[i-1]):0),ma2=calcEma(abs,L0),ma3=calcEma(ma2.map(v=>v??0),L1),ttsi=ma1.map((v,i)=>ma3[i]&&v!==null?100*v/ma3[i]:null),e=calcEma(src,L0),dev=src.map((v,i)=>Math.abs(v-(e[i]??v))),de=calcEma(dev,L0),tciE=calcEma(src.map((v,i)=>e[i]!==null&&de[i]?((v-e[i])/(.025*de[i])):0),L1),tci=tciE.map(v=>v===null?null:v+50);
-const sum=(arr,p)=>arr.map((_,i)=>i+1<p?null:arr.slice(i-p+1,i+1).reduce((x,y)=>x+y,0)),up=src.map((v,i)=>i&&chg[i]>0?bars[i].volume*v:0),dn=src.map((v,i)=>i&&chg[i]<0?bars[i].volume*v:0),su=sum(up,L2),sd=sum(dn,L2),mf=su.map((v,i)=>v===null||sd[i]===null?null:sd[i]===0?100:100-100/(1+v/sd[i])),w=src.map((v,i)=>{if(i<L1-1)return null;const h=Math.max(...src.slice(i-L1+1,i+1)),l=Math.min(...src.slice(i-L1+1,i+1));return h===l?50:60*(v-h)/(h-l)+80}),r=src.map((v,i)=>{if(i<L2)return null;let g=0,l=0;for(let j=i-L2+1;j<=i;j++){const d=src[j]-src[j-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}),csi=r.map((v,i)=>v===null||ttsi[i]===null?null:(v+ttsi[i]*50+50)/2);
-return src.map((_,i)=>{const vals=[tci[i],csi[i],mf[i],w[i]];return vals.some(x=>x===null||!Number.isFinite(x))?null:vals.reduce((x,y)=>x+y,0)/4})}
-function calcGodmodeLevels(bars,gm){let hi=0,lo=0,lastRes=null,lastSup=null,priorRes=null,priorSup=null;for(let i=0;i<gm.length;i++){const v=gm[i];hi=v!==null&&v>70?hi+1:0;lo=v!==null&&v<30?lo+1:0;if(hi===5){priorRes=lastRes;const zone=bars.slice(i-4,i);lastRes={high:Math.max(...zone.map(x=>x.high)),low:Math.min(...zone.map(x=>x.low))}}if(lo===5){priorSup=lastSup;const zone=bars.slice(i-4,i);lastSup={high:Math.max(...zone.map(x=>x.high)),low:Math.min(...zone.map(x=>x.low))}}}return {resistanceHigh:lastRes?.high??null,resistanceLow:lastRes?.low??null,supportHigh:lastSup?.high??null,supportLow:lastSup?.low??null,nextSupply:priorRes?.low??null,nextDemand:priorSup?.high??null}}
-
-async function analyzeSignalSymbol(symbol, ticker) {
-  const raw = await getKlines(symbol, "15m", 120);
-  const now = Date.now();
-  const closedRows = raw.filter(row => Number(row[6]) <= now);
-  if (closedRows.length < 60) return { symbol, direction:"TAKİP", entry:null, stop:null, tp1:null, tp2:null, candleTime:null, price:null, utSignal:"—", godmode:null, volumeRatio:0, support:null, resistance:null, confirmed:false, reason:"Yeterli kapanmış mum verisi yok." };
-  const bars = closedRows.map(k => ({
-    time: Math.floor(Number(k[0]) / 1000),
-    open: Number(k[1]), high: Number(k[2]), low: Number(k[3]),
-    close: Number(k[4]), volume: Number(k[5])
-  }));
-  const ut = calcUt(bars);
-  const god = calcGodmode(bars);
-  // Kırılım mumunu kendi direnç/destek bölgesinin hesabına katma (look-ahead önleme).
-  const levels = calcGodmodeLevels(bars.slice(0, -1), god.slice(0, -1));
-  const i = bars.length - 1, prev = i - 1;
-  if (prev < 1) return null;
-  const candle = bars[i], prior = bars[prev];
-  const recent = new Set(bars.slice(Math.max(0, i - 4), i + 1).map(x => x.time));
-  const utBuy = ut.marks.some(m => m.text === "UT AL" && recent.has(m.time));
-  const utSell = ut.marks.some(m => m.text === "UT SAT" && recent.has(m.time));
-  const longBreak = levels.resistanceHigh !== null && prior.close <= levels.resistanceHigh && candle.close > levels.resistanceHigh;
-  const shortBreak = levels.supportLow !== null && prior.close >= levels.supportLow && candle.close < levels.supportLow;
-  const direction = utBuy && longBreak ? "LONG" : utSell && shortBreak ? "SHORT" : "TAKİP";
-  const entry = direction === "TAKİP" ? null : candle.close;
-  const stop = direction === "LONG"
-    ? Math.min(prior.low, levels.resistanceLow ?? prior.low)
-    : direction === "SHORT"
-      ? Math.max(prior.high, levels.supportHigh ?? prior.high)
-      : null;
-  const risk = entry !== null && stop !== null ? Math.abs(entry - stop) : null;
-  const validRisk = Number.isFinite(risk) && risk > 0 && (direction === "LONG" ? stop < entry : direction === "SHORT" ? stop > entry : false);
-  const tp1 = validRisk ? (direction === "LONG" ? entry + risk * 1.5 : entry - risk * 1.5) : null;
-  const tp2 = validRisk ? (direction === "LONG" ? entry + risk * 2 : entry - risk * 2) : null;
-  const avgVol = bars.slice(-21, -1).reduce((s,b)=>s+b.volume,0) / 20;
-  const volumeRatio = avgVol > 0 ? candle.volume / avgVol : 0;
-  return {
-    symbol, direction, entry: validRisk ? entry : null, stop: validRisk ? stop : null, tp1, tp2,
-    riskReward: validRisk ? "1:1.5 / 1:2" : null,
-    candleTime: candle.time, price: candle.close,
-    utSignal: utBuy ? "AL" : utSell ? "SAT" : "—",
-    godmode: god[i] === null ? null : Number(god[i].toFixed(2)),
-    volumeRatio: Number(volumeRatio.toFixed(2)),
-    support: levels.supportLow, resistance: levels.resistanceHigh,
-    confirmed: direction !== "TAKİP",
-    strategy: "UT Bot + Godmode bölge kırılımı"
-  };
+function calcRsiWilder(closes,n=14){if(closes.length<=n)return 50;const gains=[],losses=[];for(let i=1;i<closes.length;i++){const d=closes[i]-closes[i-1];gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}const ag=calcRma(gains,n),al=calcRma(losses,n),g=ag.at(-1),l=al.at(-1);if(l===0)return 100;if(g===0)return 0;return 100-100/(1+g/l)}
+function toBars(rows){return rows.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5]),closeTime:Number(k[6])}))}
+function isExcludedNonCrypto(symbol){return /^(XAU|XAG|NVDA|SOXL|SOXS|EWY|TSLA|AAPL|AMZN|MSFT|META|GOOGL|COIN|MSTR|USO|UNG|GLD|SLV)USDT$/.test(symbol)}
+async function analyzeSignalSymbol(symbol,ticker){
+  if(isExcludedNonCrypto(symbol))return null;
+  const now=Date.now();
+  const [r4,r1,r15]=await Promise.all([getKlines(symbol,"4h",260),getKlines(symbol,"1h",120),getKlines(symbol,"15m",120)]);
+  const closed=rows=>rows.filter(k=>Number(k[6])<=now);
+  const b4=toBars(closed(r4)),b1=toBars(closed(r1)),b15=toBars(closed(r15));
+  if(b4.length<201||b1.length<51||b15.length<22)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,reason:"EMA veya likidite hesabı için yeterli kapanmış mum yok."};
+  const c4=b4.map(x=>x.close),c1=b1.map(x=>x.close),c15=b15.map(x=>x.close);
+  const e4=calcEma(c4,200).at(-1),e1=calcEma(c1,50).at(-1);
+  const last=b15.at(-1),prev20=b15.slice(-21,-1);
+  const lowest=Math.min(...prev20.map(x=>x.low)),highest=Math.max(...prev20.map(x=>x.high));
+  const sweepLong=last.low<lowest&&last.close>lowest;
+  const sweepShort=last.high>highest&&last.close<highest;
+  const currentRsi=calcRsiWilder(c15,14);
+  const longScore=(last.close>e4?30:0)+(b1.at(-1).close>e1?25:0)+(sweepLong?25:0)+(last.close>last.open?10:0)+(currentRsi<=48?10:0);
+  const shortScore=(last.close<e4?30:0)+(b1.at(-1).close<e1?25:0)+(sweepShort?25:0)+(last.close<last.open?10:0)+(currentRsi>=52?10:0);
+  const goLong=last.close>e4&&b1.at(-1).close>e1&&sweepLong&&last.close>last.open&&currentRsi<=48&&longScore>=70;
+  const goShort=last.close<e4&&b1.at(-1).close<e1&&sweepShort&&last.close<last.open&&currentRsi>=52&&shortScore>=70;
+  const direction=goLong?"LONG":goShort?"SHORT":"TAKİP";
+  const entry=direction==="TAKİP"?null:last.close;
+  const stop=direction==="LONG"?entry*0.98:direction==="SHORT"?entry*1.02:null;
+  const tp=direction==="LONG"?entry*1.025:direction==="SHORT"?entry*0.975:null;
+  const avgVol=b15.slice(-21,-1).reduce((s,b)=>s+b.volume,0)/20;
+  const volumeRatio=avgVol>0?last.volume/avgVol:0;
+  return {symbol,direction,entry,stop,tp1:tp,tp2:tp,riskReward:direction==="TAKİP"?null:"1:1.25 (hedef %2,5 / stop %2)",candleTime:last.time,price:last.close,utSignal:"KULLANILMIYOR",godmode:null,score:direction==="LONG"?longScore:direction==="SHORT"?shortScore:Math.max(longScore,shortScore),longScore,shortScore,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:lowest,resistance:highest,confirmed:direction!=="TAKİP",strategy:"4H EMA200 + 1H EMA50 + 15M likidite süpürmesi + RSI + mum teyidi",change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
 }
 
 async function sendTelegram(env, message) {
@@ -151,7 +127,7 @@ async function scheduledScan(env) {
   const [info, tickers] = await Promise.all([
     binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
   ]);
-  const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT").map(s => s.symbol));
+  const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,15);
   let sent = 0, errors = [];
   for (let offset=0; offset<top.length; offset+=5) {
@@ -174,7 +150,7 @@ async function scheduledScan(env) {
         "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) +
         "\n📊 Hacim oranı: " + signal.volumeRatio +
         "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
-        "\nUT Bot + Godmode bölge kırılımı teyidi. Otomatik emir gönderilmez.";
+        "\n4H EMA200 + 1H EMA50 + 15M sweep teyidi. Otomatik emir gönderilmez.";
       try {
         await sendTelegram(env, msg);
         await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
@@ -227,7 +203,7 @@ async function runScanner(limit = 15) {
     binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
   ]);
   const allowed = new Set(info.symbols
-    .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT")
+    .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol))
     .map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol))
     .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(0, limit);
@@ -365,7 +341,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "USDT perpetual piyasa verisi (Bybit API yedeği)", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "UT Bot + Godmode zone breakout (chart logic port)" , model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "USDT perpetual piyasa verisi (Bybit API yedeği)", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "4H EMA200 + 1H EMA50 + 15M sweep + RSI + candle confirmation" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
         const requested = Number(url.searchParams.get("limit") || 15);
