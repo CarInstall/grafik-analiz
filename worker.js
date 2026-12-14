@@ -266,7 +266,7 @@ async function runScanner(limit = 15) {
     }));
     results.push(...batch);
   }
-  return results.filter(x => !x.error).sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+  return results.sort((a, b) => Math.abs(Number(b.score || 0)) - Math.abs(Number(a.score || 0)));
 }
 
 function extractJson(text) {
@@ -386,7 +386,7 @@ export default {
         const requested = Number(url.searchParams.get("limit") || 15);
         const limit = Math.min(30, Math.max(1, Number.isFinite(requested) ? requested : 15));
         const results = await runScanner(limit);
-        return json({ ok: true, count: results.length, results, updatedAt: new Date().toISOString() });
+        return json({ ok: true, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
