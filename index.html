@@ -40,7 +40,8 @@ async function scanBinanceSymbol(symbol,ticker){
  const signalBars=d.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5])}));
  const ut=calcUt(signalBars),god=calcGodmode(signalBars),levels=calcGodmodeLevels(signalBars,god);
  const last=signalBars.length-2,prev=last-1,closed=signalBars[last],prior=signalBars[prev],godValue=god[last];
- const utSell=ut.marks.some(m=>m.text==="UT SAT"&&m.time===closed.time),utBuy=ut.marks.some(m=>m.text==="UT AL"&&m.time===closed.time);
+ const recentTimes=new Set(signalBars.slice(Math.max(0,last-4),last+1).map(b=>b.time));
+ const utSell=ut.marks.some(m=>m.text==="UT SAT"&&recentTimes.has(m.time)),utBuy=ut.marks.some(m=>m.text==="UT AL"&&recentTimes.has(m.time));
  const shortBreak=levels.supportLow!==null&&prior.close>=levels.supportLow&&closed.close<levels.supportLow;
  const longBreak=levels.resistanceHigh!==null&&prior.close<=levels.resistanceHigh&&closed.close>levels.resistanceHigh;
  const direction=utSell&&shortBreak?"SHORT":utBuy&&longBreak?"LONG":"TAKİP";
