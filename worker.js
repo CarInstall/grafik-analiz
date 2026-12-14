@@ -10,10 +10,40 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
 });
 
 async function binance(path) {
-  const response = await fetch("https://fapi.binance.com" + path, { headers: { Accept: "application/json" } });
-  const body = await response.text();
-  if (!response.ok) throw new Error("Binance HTTP " + response.status + ": " + body.slice(0, 180));
-  return JSON.parse(body);
+  // Binance Futures için birden fazla API hostunu sırayla dene.
+  // Bir host 403/429/5xx döndürürse diğer hosta geç.
+  const hosts = [
+    "https://fapi.binance.com",
+    "https://fapi1.binance.com",
+    "https://fapi2.binance.com",
+    "https://fapi3.binance.com",
+    "https://fapi4.binance.com"
+  ];
+  const failures = [];
+  for (const host of hosts) {
+    try {
+      const response = await fetch(host + path, {
+        method: "GET",
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0 (compatible; MarketDataScanner/1.0)"
+        },
+        signal: AbortSignal.timeout(10000)
+      });
+      const body = await response.text();
+      if (response.ok) {
+        try { return JSON.parse(body); }
+        catch { failures.push(host + " geçersiz JSON"); continue; }
+      }
+      failures.push(host + " HTTP " + response.status + ": " + body.slice(0, 90).replace(/\\s+/g, " "));
+      if (![403, 408, 429, 500, 502, 503, 504].includes(response.status)) {
+        throw new Error(failures[failures.length - 1]);
+      }
+    } catch (error) {
+      failures.push(host + " bağlantı: " + String(error.message || error).slice(0, 100));
+    }
+  }
+  throw new Error("Binance tüm Futures API adreslerinde başarısız oldu. " + failures.join(" | ").slice(0, 900));
 }
 
 function ema(values, period) {
