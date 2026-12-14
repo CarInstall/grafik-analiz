@@ -89,7 +89,7 @@ async function analyzeSignalSymbol(symbol, ticker) {
   const raw = await getKlines(symbol, "15m", 120);
   const now = Date.now();
   const closedRows = raw.filter(row => Number(row[6]) <= now);
-  if (closedRows.length < 60) return null;
+  if (closedRows.length < 60) return { symbol, direction:"TAKİP", entry:null, stop:null, tp1:null, tp2:null, candleTime:null, price:null, utSignal:"—", godmode:null, volumeRatio:0, support:null, resistance:null, confirmed:false, reason:"Yeterli kapanmış mum verisi yok." };
   const bars = closedRows.map(k => ({
     time: Math.floor(Number(k[0]) / 1000),
     open: Number(k[1]), high: Number(k[2]), low: Number(k[3]),
@@ -114,7 +114,7 @@ async function analyzeSignalSymbol(symbol, ticker) {
       ? Math.max(prior.high, levels.supportHigh ?? prior.high)
       : null;
   const risk = entry !== null && stop !== null ? Math.abs(entry - stop) : null;
-  const validRisk = Number.isFinite(risk) && risk > 0;
+  const validRisk = Number.isFinite(risk) && risk > 0 && (direction === "LONG" ? stop < entry : direction === "SHORT" ? stop > entry : false);
   const tp1 = validRisk ? (direction === "LONG" ? entry + risk * 1.5 : entry - risk * 1.5) : null;
   const tp2 = validRisk ? (direction === "LONG" ? entry + risk * 2 : entry - risk * 2) : null;
   const avgVol = bars.slice(-21, -1).reduce((s,b)=>s+b.volume,0) / 20;
@@ -226,6 +226,7 @@ async function runScanner(limit = 15) {
     const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
       try {
         const item = await analyzeSignalSymbol(ticker.symbol, ticker);
+        if (!item) return { symbol:ticker.symbol, direction:"TAKİP", confirmed:false, entry:null, stop:null, tp1:null, tp2:null, reason:"Sinyal verisi yetersiz." };
         item.change24h = Number(ticker.priceChangePercent || 0);
         item.quoteVolume = Number(ticker.quoteVolume || 0);
         return item;
