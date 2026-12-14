@@ -159,10 +159,15 @@ async function scheduledScan(env) {
       catch (e) { errors.push(ticker.symbol + ": " + e.message); return null; }
     }));
     for (const signal of batch.filter(Boolean)) {
+      // Telegram'a yalnızca tam doğrulanmış ve fiyat seviyeleri geçerli sinyaller gider.
+      // TAKİP kayıtları veya eksik seviyeler hiçbir zaman bildirim oluşturmaz.
+      if (!signal.confirmed || !["LONG", "SHORT"].includes(signal.direction) ||
+          ![signal.entry, signal.stop, signal.tp1, signal.tp2].every(v => Number.isFinite(Number(v))) ||
+          !signal.candleTime) continue;
       const key = "signal:" + signal.symbol + ":" + signal.candleTime;
       if (await env.SIGNAL_DEDUPE.get(key)) continue;
       const fmt = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
-      const msg = "🟢 " + signal.symbol + " · " + signal.direction +
+      const msg = (signal.direction === "LONG" ? "🟢 " : "🔴 ") + signal.symbol + " · " + signal.direction +
         "\n📍 Giriş: " + fmt(signal.entry) +
         "\n🛑 Stop: " + fmt(signal.stop) +
         "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) +
