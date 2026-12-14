@@ -9,6 +9,43 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
   headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
 });
 
+async function bybitFallback(path) {
+  const url = new URL("https://api.bybit.com");
+  if (path.startsWith("/fapi/v1/klines")) {
+    const p = new URLSearchParams(path.split("?")[1] || "");
+    const intervalMap = { "1m":"1", "3m":"3", "5m":"5", "15m":"15", "30m":"30", "1h":"60", "2h":"120", "4h":"240", "6h":"360", "8h":"480", "12h":"720", "1d":"D", "1w":"W", "1M":"M" };
+    const interval = intervalMap.get ? intervalMap.get(p.get("interval")) : intervalMap[p.get("interval")];
+    if (!interval) throw new Error("Bybit yedek veri: desteklenmeyen zaman dilimi.");
+    url.pathname = "/v5/market/kline";
+    url.search = new URLSearchParams({ category:"linear", symbol:p.get("symbol"), interval, limit:p.get("limit") || "100" });
+    const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
+    const data = await response.json();
+    if (!response.ok || data.retCode !== 0) throw new Error("Bybit kline HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
+    const duration = ({ "1":"60000","3":"180000","5":"300000","15":"900000","30":"1800000","60":"3600000","120":"7200000","240":"14400000","360":"21600000","480":"28800000","720":"43200000","D":"86400000","W":"604800000","M":"2592000000" })[interval];
+    return (data.result.list || []).slice().reverse().map(row => {
+      const openTime = Number(row[0]);
+      return [openTime,row[1],row[2],row[3],row[4],row[5],openTime+Number(duration)-1,row[6] || "0","0","0","0","0"];
+    });
+  }
+  if (path === "/fapi/v1/exchangeInfo") {
+    url.pathname = "/v5/market/instruments-info";
+    url.search = new URLSearchParams({ category:"linear", limit:"1000" });
+    const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
+    const data = await response.json();
+    if (!response.ok || data.retCode !== 0) throw new Error("Bybit enstrüman HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
+    return { symbols:(data.result.list || []).filter(x => x.quoteCoin === "USDT" && x.contractType === "LinearPerpetual").map(x => ({ symbol:x.symbol, status:x.status === "Trading" ? "TRADING" : x.status, contractType:"PERPETUAL", quoteAsset:x.quoteCoin })) };
+  }
+  if (path === "/fapi/v1/ticker/24hr") {
+    url.pathname = "/v5/market/tickers";
+    url.search = new URLSearchParams({ category:"linear" });
+    const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
+    const data = await response.json();
+    if (!response.ok || data.retCode !== 0) throw new Error("Bybit ticker HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
+    return (data.result.list || []).map(x => ({ symbol:x.symbol, quoteVolume:x.turnover24h || "0", priceChangePercent:(Number(x.price24hPcnt || 0)*100).toString() }));
+  }
+  throw new Error("Bu Binance isteği için Bybit yedek dönüşümü tanımlı değil: " + path);
+}
+
 async function binance(path) {
   // Binance Futures için birden fazla API hostunu sırayla dene.
   // Bir host 403/429/5xx döndürürse diğer hosta geç.
@@ -43,7 +80,13 @@ async function binance(path) {
       failures.push(host + " bağlantı: " + String(error.message || error).slice(0, 100));
     }
   }
-  throw new Error("Binance tüm Futures API adreslerinde başarısız oldu. " + failures.join(" | ").slice(0, 900));
+  const binanceError = "Binance erişimi engellendi: " + failures.join(" | ").slice(0, 500);
+  try {
+    const backup = await bybitFallback(path);
+    return backup;
+  } catch (fallbackError) {
+    throw new Error(binanceError + " || Bybit yedek kaynak da başarısız: " + String(fallbackError.message || fallbackError).slice(0, 350));
+  }
 }
 
 function ema(values, period) {
@@ -347,7 +390,7 @@ export default {
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
-        return json({ ok: true, message: "Binance Futures bağlantısı başarılı.", candles });
+        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance veya Bybit yedek kaynak).", candles });
       }
       if (url.pathname === "/klines" && request.method === "GET") {
         const symbol = (url.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
