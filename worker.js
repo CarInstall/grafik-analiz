@@ -9,6 +9,16 @@ const json = (data, status = 200) => new Response(JSON.stringify(data), {
   headers: { ...CORS, "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" }
 });
 
+async function readApiJson(response, label) {
+  const raw = await response.text();
+  try {
+    return JSON.parse(raw);
+  } catch (error) {
+    const sample = raw.slice(0, 240).replace(/\\s+/g, " ");
+    throw new Error(label + " geçersiz JSON (HTTP " + response.status + "): " + error.message + " | Yanıt: " + sample);
+  }
+}
+
 async function bybitFallback(path) {
   const url = new URL("https://api.bybit.com");
   if (path.startsWith("/fapi/v1/klines")) {
@@ -19,7 +29,7 @@ async function bybitFallback(path) {
     url.pathname = "/v5/market/kline";
     url.search = new URLSearchParams({ category:"linear", symbol:p.get("symbol"), interval, limit:p.get("limit") || "100" }).toString().toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
-    const data = await response.json();
+    const data = await readApiJson(response, "Bybit API");
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit kline HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
     const duration = ({ "1":"60000","3":"180000","5":"300000","15":"900000","30":"1800000","60":"3600000","120":"7200000","240":"14400000","360":"21600000","480":"28800000","720":"43200000","D":"86400000","W":"604800000","M":"2592000000" })[interval];
     return (data.result.list || []).slice().reverse().map(row => {
