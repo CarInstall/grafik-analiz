@@ -23,8 +23,36 @@
 const API="https://chart-pattern-ai-api.mahmutfezlek.workers.dev";
 const SCAN_API=API+"/scanner";
 let scanBusy=false;
+const BINANCE_FAPI="https://fapi.binance.com";
+async function binancePublic(path){
+ const response=await fetch(BINANCE_FAPI+path,{cache:"no-store",headers:{Accept:"application/json"}});
+ if(!response.ok)throw new Error("Binance HTTP "+response.status+" ("+path.split("?")[0]+")");
+ return response.json();
+}
+const scanEma=(values,period)=>{if(values.length<period)return null;let v=values.slice(0,period).reduce((a,b)=>a+b,0)/period,k=2/(period+1);for(let i=period;i<values.length;i++)v=values[i]*k+v*(1-k);return v};
+const scanRsi=values=>{if(values.length<15)return 50;let gains=0,losses=0;for(let i=values.length-14;i<values.length;i++){let d=values[i]-values[i-1];if(d>0)gains+=d;else losses-=d}return losses?100-100/(1+gains/losses):100};
+async function scanBinanceSymbol(symbol,ticker){
+ const [a,b,d]=await Promise.all(["4h","1h","15m"].map(interval=>binancePublic("/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval="+interval+"&limit=100")));
+ const close=x=>x.map(k=>Number(k[4])),vol=x=>x.map(k=>Number(k[5]));
+ const c4=close(a),c1=close(b),c15=close(d),v15=vol(d),price=c15[c15.length-1];
+ const e4=scanEma(c4,20),e1=scanEma(c1,20),e20=scanEma(c15,20),e50=scanEma(c15,50),strength=scanRsi(c15);
+ const avg=v15.slice(-21,-1).reduce((x,y)=>x+y,0)/20,volumeRatio=avg?v15[v15.length-1]/avg:0;
+ const prev=d.slice(-21,-1),resistance=Math.max(...prev.map(k=>Number(k[2]))),support=Math.min(...prev.map(k=>Number(k[3])));
+ let score=0;score+=c4.at(-1)>e4?25:-25;score+=c1.at(-1)>e1?20:-20;score+=e20>e50?20:-20;
+ if(price>resistance)score+=20;else if(price<support)score-=20;
+ if(volumeRatio>1.5)score+=score>=0?10:-10;if(strength>72)score-=10;if(strength<28)score+=10;
+ return {symbol,price,score,direction:score>=45?"LONG":score<=-45?"SHORT":"TAKİP",rsi:Number(strength.toFixed(1)),volumeRatio:Number(volumeRatio.toFixed(2)),change24h:Number(ticker.priceChangePercent),quoteVolume:Number(ticker.quoteVolume),support,resistance};
+}
+async function runBrowserScanner(limit=15){
+ const [info,tickers]=await Promise.all([binancePublic("/fapi/v1/exchangeInfo"),binancePublic("/fapi/v1/ticker/24hr")]);
+ const allowed=new Set(info.symbols.filter(s=>s.status==="TRADING"&&s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT").map(s=>s.symbol));
+ const top=tickers.filter(t=>allowed.has(t.symbol)).sort((x,y)=>Number(y.quoteVolume)-Number(x.quoteVolume)).slice(0,limit);
+ const results=[];
+ for(let i=0;i<top.length;i+=5){const batch=await Promise.all(top.slice(i,i+5).map(t=>scanBinanceSymbol(t.symbol,t).catch(e=>({symbol:t.symbol,error:e.message}))));results.push(...batch)}
+ return {ok:true,results:results.filter(x=>!x.error).sort((x,y)=>Math.abs(y.score)-Math.abs(x.score)),failed:results.filter(x=>x.error).length};
+}
 function fmtPrice(v){if(v===null||v===undefined||!Number.isFinite(Number(v)))return "—";return Number(v).toLocaleString("en-US",{maximumFractionDigits:8});}
-async function runScan(){if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus"),rows=document.getElementById("scanRows");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="Binance USDT-M Futures pariteleri analiz ediliyor…";try{const r=await fetch(SCAN_API,{cache:"no-store"});const d=await r.json();if(!r.ok||!d.ok)throw new Error(d.error||("HTTP "+r.status));rows.replaceChildren();(d.results||[]).forEach(x=>{const tr=document.createElement("tr");const vals=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(Number(x.volumeRatio)||0).toFixed(2)+"x"];vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const s=document.createElement("span");s.className="pill "+(v==="LONG"?"pill-long":v==="SHORT"?"pill-short":"pill-watch");s.textContent=v;td.appendChild(s)}else td.textContent=v;tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Grafiği aç";tr.addEventListener("click",()=>openCoinChart(x.symbol));rows.appendChild(tr)});if(!(d.results||[]).length)rows.innerHTML='<tr><td colspan="7">Uygun sonuç bulunamadı.</td></tr>';status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.results||[]).length+" sözleşme · Binance USDT-M Perpetual"}catch(e){status.textContent="Tarama hatası: "+e.message;rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="Canlı veri alınamadı. Cloudflare/Binance bağlantısını kontrol et.";tr.appendChild(td);rows.appendChild(tr)}finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}}
+async function runScan(){if(scanBusy)return;scanBusy=true;const btn=document.getElementById("scanNow"),status=document.getElementById("scanStatus"),rows=document.getElementById("scanRows");btn.disabled=true;btn.textContent="TARANIYOR…";status.textContent="Binance USDT-M Futures pariteleri analiz ediliyor…";try{const d=await runBrowserScanner(15);if(!d.ok)throw new Error(d.error||"Binance taraması başarısız");rows.replaceChildren();(d.results||[]).forEach(x=>{const tr=document.createElement("tr");const vals=[x.symbol,x.direction,x.score,fmtPrice(x.price),(Number(x.change24h)||0).toFixed(2)+"%",x.rsi,(Number(x.volumeRatio)||0).toFixed(2)+"x"];vals.forEach((v,i)=>{const td=document.createElement("td");if(i===1){const s=document.createElement("span");s.className="pill "+(v==="LONG"?"pill-long":v==="SHORT"?"pill-short":"pill-watch");s.textContent=v;td.appendChild(s)}else td.textContent=v;tr.appendChild(td)});tr.style.cursor="pointer";tr.title="Grafiği aç";tr.addEventListener("click",()=>openCoinChart(x.symbol));rows.appendChild(tr)});if(!(d.results||[]).length)rows.innerHTML='<tr><td colspan="7">Uygun sonuç bulunamadı.</td></tr>';status.textContent="Son tarama: "+new Date().toLocaleTimeString("tr-TR")+" · "+(d.results||[]).length+" sözleşme · Binance USDT-M Perpetual"}catch(e){status.textContent="Tarama hatası: "+e.message;rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=7;td.textContent="Canlı veri alınamadı. Cloudflare/Binance bağlantısını kontrol et.";tr.appendChild(td);rows.appendChild(tr)}finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}}
 document.getElementById("scanNow").addEventListener("click",runScan);runScan();setInterval(()=>{if(document.getElementById("autoScan").checked&&!document.hidden)runScan()},60000);
 function openCoinChart(symbol){const clean=String(symbol||"").toUpperCase().replace(/[^A-Z0-9]/g,"");if(!clean)return;const panel=document.getElementById("coinChartPanel"),frame=document.getElementById("coinChartFrame");document.getElementById("coinChartTitle").textContent=clean+" · BINANCE · 15M";frame.src="https://s.tradingview.com/widgetembed/?symbol=BINANCE%3A"+encodeURIComponent(clean)+"&interval=15&hidesidetoolbar=0&symboledit=0&saveimage=0&toolbarbg=%230b1020&theme=dark&style=1&timezone=Etc%2FUTC&withdateranges=1&hideideas=1&locale=tr";panel.classList.remove("hidden");panel.scrollIntoView({behavior:"smooth",block:"start"})}
 document.getElementById("closeCoinChart").addEventListener("click",()=>{document.getElementById("coinChartPanel").classList.add("hidden");document.getElementById("coinChartFrame").src="about:blank"});
