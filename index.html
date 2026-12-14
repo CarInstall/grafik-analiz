@@ -70,7 +70,7 @@ footer{color:#7385a4}
 <nav class="terminal-nav"><a href="#binanceRadarPanel">BINANCE RADAR</a><a href="#coinChartModal">GRAFİK / EMİR SEVİYELERİ</a></nav>
 <section class="panel"><h2>01 — İşlem bilgileri</h2><div class="grid"><div class="field"><label>Parite</label><input id="pair" placeholder="BTCUSDT" value="BTCUSDT"></div><div class="field"><label>Borsa</label><select id="exchange"><option>OKX</option><option selected>Binance</option><option>Bybit</option><option>TradingView</option><option>Diğer</option></select></div><div class="field"><label>Mevcut fiyat (isteğe bağlı)</label><input id="price" placeholder="Örn: 95000" inputmode="decimal"></div></div></section>
 
-<section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · UT Bot + Godmode 4.0.2</h2><div class="scan-actions"><button id="binanceRadarStart" type="button">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox" checked> 2 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. UT Bot + Godmode 4.0.2 sinyal motoru hazır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>UT BOT</th><th>GODMODE</th><th>DESTEK</th><th>DİRENÇ</th><th>İKİ İNDİKATÖR ONAYI</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="12">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">Hacme göre ilk 100 Binance USDT-M coin taranır. Her 10 coin tamamlandığında sonuçlar aşağıya eklenir; tüm coinlerde UT Bot yönü, Godmode bölgesi ve iki göstergenin uyumu ayrı ayrı gösterilir. Ek strateji uygulanmaz.</p></section>
+<section class="panel" id="binanceRadarPanel"><h2>03 — Binance USDT-M · UT Bot + Godmode 4.0.2</h2><div class="scan-actions"><button id="binanceRadarStart" type="button" onclick="runBinanceRadar()">BINANCE'İ TARA</button><label class="checkline"><input id="binanceRadarAuto" type="checkbox" checked> 2 dakikada otomatik tara</label></div><div id="binanceRadarStatus" class="scan-meta">Binance vadeli pariteleri bekleniyor. UT Bot + Godmode 4.0.2 sinyal motoru hazır.</div><div class="scanner-wrap"><table class="scanner-table"><thead><tr><th>PARİTE</th><th>SİNYAL</th><th>SKOR</th><th>FİYAT</th><th>24S %</th><th>RSI</th><th>HACİM ORANI</th><th>UT BOT</th><th>GODMODE</th><th>DESTEK</th><th>DİRENÇ</th><th>İKİ İNDİKATÖR ONAYI</th></tr></thead><tbody id="binanceRadarRows"><tr><td colspan="12">Tarama başlatılmadı.</td></tr></tbody></table></div><p class="hint">Hacme göre ilk 100 Binance USDT-M coin taranır. Her 10 coin tamamlandığında sonuçlar aşağıya eklenir; tüm coinlerde UT Bot yönü, Godmode bölgesi ve iki göstergenin uyumu ayrı ayrı gösterilir. Ek strateji uygulanmaz.</p></section>
 
 
 
@@ -295,7 +295,7 @@ async function runBinanceRadar(){
  }catch(e){status.textContent="Tarama hatası: "+e.message}
  finally{binanceRadarBusy=false;btn.disabled=false;btn.textContent="İLK 100 COİNİ TARA"}
 }
-document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
+// Click is wired directly on the button to avoid listener attachment being skipped.
 setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a&&a.checked)runBinanceRadar()},120000);
 // Render the legacy terminal only after the Binance scanner handlers are safely attached.
 try{renderStrong()}catch(e){console.error("Legacy terminal render skipped:",e)}
