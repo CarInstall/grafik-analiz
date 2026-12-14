@@ -107,21 +107,27 @@ async function analyzeSignalSymbol(symbol, ticker) {
   const longBreak = levels.resistanceHigh !== null && prior.close <= levels.resistanceHigh && candle.close > levels.resistanceHigh;
   const shortBreak = levels.supportLow !== null && prior.close >= levels.supportLow && candle.close < levels.supportLow;
   const direction = utBuy && longBreak ? "LONG" : utSell && shortBreak ? "SHORT" : "TAKİP";
-  if (direction === "TAKİP") return null;
-  const entry = candle.close;
+  const entry = direction === "TAKİP" ? null : candle.close;
   const stop = direction === "LONG"
     ? Math.min(prior.low, levels.resistanceLow ?? prior.low)
-    : Math.max(prior.high, levels.supportHigh ?? prior.high);
-  const risk = Math.abs(entry - stop);
-  if (!Number.isFinite(risk) || risk <= 0) return null;
-  const tp1 = direction === "LONG" ? entry + risk * 1.5 : entry - risk * 1.5;
-  const tp2 = direction === "LONG" ? entry + risk * 2 : entry - risk * 2;
+    : direction === "SHORT"
+      ? Math.max(prior.high, levels.supportHigh ?? prior.high)
+      : null;
+  const risk = entry !== null && stop !== null ? Math.abs(entry - stop) : null;
+  const validRisk = Number.isFinite(risk) && risk > 0;
+  const tp1 = validRisk ? (direction === "LONG" ? entry + risk * 1.5 : entry - risk * 1.5) : null;
+  const tp2 = validRisk ? (direction === "LONG" ? entry + risk * 2 : entry - risk * 2) : null;
   const avgVol = bars.slice(-21, -1).reduce((s,b)=>s+b.volume,0) / 20;
   const volumeRatio = avgVol > 0 ? candle.volume / avgVol : 0;
   return {
-    symbol, direction, entry, stop, tp1, tp2, candleTime: candle.time,
-    price: candle.close, volumeRatio: Number(volumeRatio.toFixed(2)),
+    symbol, direction, entry: validRisk ? entry : null, stop: validRisk ? stop : null, tp1, tp2,
+    riskReward: validRisk ? "1:1.5 / 1:2" : null,
+    candleTime: candle.time, price: candle.close,
+    utSignal: utBuy ? "AL" : utSell ? "SAT" : "—",
+    godmode: god[i] === null ? null : Number(god[i].toFixed(2)),
+    volumeRatio: Number(volumeRatio.toFixed(2)),
     support: levels.supportLow, resistance: levels.resistanceHigh,
+    confirmed: direction !== "TAKİP",
     strategy: "UT Bot + Godmode bölge kırılımı"
   };
 }
@@ -219,9 +225,9 @@ async function runScanner(limit = 15) {
   for (let i = 0; i < top.length; i += 5) {
     const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
       try {
-        const item = await analyzeSymbol(ticker.symbol);
-        item.change24h = Number(ticker.priceChangePercent);
-        item.quoteVolume = Number(ticker.quoteVolume);
+        const item = await analyzeSignalSymbol(ticker.symbol, ticker);
+        item.change24h = Number(ticker.priceChangePercent || 0);
+        item.quoteVolume = Number(ticker.quoteVolume || 0);
         return item;
       } catch (error) {
         return { symbol: ticker.symbol, error: error.message };
@@ -229,7 +235,12 @@ async function runScanner(limit = 15) {
     }));
     results.push(...batch);
   }
-  return results.sort((a, b) => Math.abs(Number(b.score || 0)) - Math.abs(Number(a.score || 0)));
+  return results.sort((a, b) => {
+    if (a.error) return 1;
+    if (b.error) return -1;
+    return Number(b.confirmed) - Number(a.confirmed) ||
+      Math.abs(Number(b.volumeRatio || 0)) - Math.abs(Number(a.volumeRatio || 0));
+  });
 }
 
 function extractJson(text) {
