@@ -355,7 +355,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USD-M Futures", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: true, strategy: "UT Bot + Godmode zone breakout (chart logic port)" , model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "USDT perpetual piyasa verisi (Bybit API yedeği)", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "UT Bot + Godmode zone breakout (chart logic port)" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
         const requested = Number(url.searchParams.get("limit") || 15);
