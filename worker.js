@@ -17,7 +17,7 @@ async function bybitFallback(path) {
     const interval = intervalMap.get ? intervalMap.get(p.get("interval")) : intervalMap[p.get("interval")];
     if (!interval) throw new Error("Bybit yedek veri: desteklenmeyen zaman dilimi.");
     url.pathname = "/v5/market/kline";
-    url.search = new URLSearchParams({ category:"linear", symbol:p.get("symbol"), interval, limit:p.get("limit") || "100" }).toString();
+    url.search = new URLSearchParams({ category:"linear", symbol:p.get("symbol"), interval, limit:p.get("limit") || "100" }).toString().toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit kline HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
@@ -29,7 +29,7 @@ async function bybitFallback(path) {
   }
   if (path === "/fapi/v1/exchangeInfo") {
     url.pathname = "/v5/market/instruments-info";
-    url.search = new URLSearchParams({ category:"linear", limit:"1000" }).toString();
+    url.search = new URLSearchParams({ category:"linear", limit:"1000" }).toString().toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit enstrüman HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
@@ -37,7 +37,7 @@ async function bybitFallback(path) {
   }
   if (path === "/fapi/v1/ticker/24hr") {
     url.pathname = "/v5/market/tickers";
-    url.search = new URLSearchParams({ category:"linear" }).toString();
+    url.search = new URLSearchParams({ category:"linear" }).toString().toString();
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await response.json();
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit ticker HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
@@ -47,46 +47,9 @@ async function bybitFallback(path) {
 }
 
 async function binance(path) {
-  // Binance Futures için birden fazla API hostunu sırayla dene.
-  // Bir host 403/429/5xx döndürürse diğer hosta geç.
-  const hosts = [
-    "https://fapi.binance.com",
-    "https://fapi1.binance.com",
-    "https://fapi2.binance.com",
-    "https://fapi3.binance.com",
-    "https://fapi4.binance.com"
-  ];
-  const failures = [];
-  for (const host of hosts) {
-    try {
-      const response = await fetch(host + path, {
-        method: "GET",
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "Mozilla/5.0 (compatible; MarketDataScanner/1.0)"
-        },
-        signal: AbortSignal.timeout(10000)
-      });
-      const body = await response.text();
-      if (response.ok) {
-        try { return JSON.parse(body); }
-        catch { failures.push(host + " geçersiz JSON"); continue; }
-      }
-      failures.push(host + " HTTP " + response.status + ": " + body.slice(0, 90).replace(/\\s+/g, " "));
-      if (![403, 408, 429, 500, 502, 503, 504].includes(response.status)) {
-        throw new Error(failures[failures.length - 1]);
-      }
-    } catch (error) {
-      failures.push(host + " bağlantı: " + String(error.message || error).slice(0, 100));
-    }
-  }
-  const binanceError = "Binance erişimi engellendi: " + failures.join(" | ").slice(0, 500);
-  try {
-    const backup = await bybitFallback(path);
-    return backup;
-  } catch (fallbackError) {
-    throw new Error(binanceError + " || Bybit yedek kaynak da başarısız: " + String(fallbackError.message || fallbackError).slice(0, 350));
-  }
+  // Cloudflare Worker'ın subrequest sınırını aşmamak için Binance hostlarını
+  // tek tek denemek yerine doğrudan Bybit USDT perpetual piyasa verisini kullan.
+  return bybitFallback(path);
 }
 
 function ema(values, period) {
