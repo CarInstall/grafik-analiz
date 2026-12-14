@@ -40,6 +40,102 @@ async function getKlines(symbol, interval, limit = 100) {
   return binance("/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit);
 }
 
+
+function calcEma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;let v=a.slice(0,n).reduce((x,y)=>x+y,0)/n,k=2/(n+1);o[n-1]=v;for(let i=n;i<a.length;i++){v=a[i]*k+v*(1-k);o[i]=v}return o}
+function calcRma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;let v=a.slice(0,n).reduce((x,y)=>x+y,0)/n;o[n-1]=v;for(let i=n;i<a.length;i++){v=(v*(n-1)+a[i])/n;o[i]=v}return o}
+function calcUt(bars){const c=bars.map(x=>x.close),tr=bars.map((x,i)=>i?Math.max(x.high-x.low,Math.abs(x.high-bars[i-1].close),Math.abs(x.low-bars[i-1].close)):x.high-x.low),atr=calcRma(tr,10),out=[],marks=[];let prev=0,pos=0;for(let i=0;i<bars.length;i++){const loss=3*(atr[i]||0),src=c[i],prior=i?c[i-1]:src;let stop;if(i&&src>prev&&prior>prev)stop=Math.max(prev,src-loss);else if(i&&src<prev&&prior<prev)stop=Math.min(prev,src+loss);else stop=src>prev?src-loss:src+loss;if(i&&prior<prev&&src>prev)pos=1;else if(i&&prior>prev&&src<prev)pos=-1;out.push({time:bars[i].time,value:stop});if(i&&prior<=prev&&src>stop)marks.push({time:bars[i].time,position:"belowBar",color:"#27cf91",shape:"arrowUp",text:"UT AL"});if(i&&prior>=prev&&src<stop)marks.push({time:bars[i].time,position:"aboveBar",color:"#ff647c",shape:"arrowDown",text:"UT SAT"});prev=stop}return {line:out,marks,pos}}
+function calcGodmode(bars){const src=bars.map(x=>(x.high+x.low+x.close)/3),n=src.length,L0=9,L1=26,L2=13,chg=src.map((v,i)=>i?v-src[i-1]:0),den=src.map((v,i)=>i?(v+src[i-1])/2:v),pc=chg.map((v,i)=>den[i]?v/den[i]:0),ma0=calcEma(pc,L0),ma1=calcEma(ma0.map(v=>v??0),L1),abs=src.map((v,i)=>i?Math.abs(v-src[i-1]):0),ma2=calcEma(abs,L0),ma3=calcEma(ma2.map(v=>v??0),L1),ttsi=ma1.map((v,i)=>ma3[i]&&v!==null?100*v/ma3[i]:null),e=calcEma(src,L0),dev=src.map((v,i)=>Math.abs(v-(e[i]??v))),de=calcEma(dev,L0),tciE=calcEma(src.map((v,i)=>e[i]!==null&&de[i]?((v-e[i])/(.025*de[i])):0),L1),tci=tciE.map(v=>v===null?null:v+50);
+const sum=(arr,p)=>arr.map((_,i)=>i+1<p?null:arr.slice(i-p+1,i+1).reduce((x,y)=>x+y,0)),up=src.map((v,i)=>i&&chg[i]>0?bars[i].volume*v:0),dn=src.map((v,i)=>i&&chg[i]<0?bars[i].volume*v:0),su=sum(up,L2),sd=sum(dn,L2),mf=su.map((v,i)=>v===null||sd[i]===null?null:sd[i]===0?100:100-100/(1+v/sd[i])),w=src.map((v,i)=>{if(i<L1-1)return null;const h=Math.max(...src.slice(i-L1+1,i+1)),l=Math.min(...src.slice(i-L1+1,i+1));return h===l?50:60*(v-h)/(h-l)+80}),r=src.map((v,i)=>{if(i<L2)return null;let g=0,l=0;for(let j=i-L2+1;j<=i;j++){const d=src[j]-src[j-1];if(d>0)g+=d;else l-=d}return l===0?100:100-100/(1+g/l)}),csi=r.map((v,i)=>v===null||ttsi[i]===null?null:(v+ttsi[i]*50+50)/2);
+return src.map((_,i)=>{const vals=[tci[i],csi[i],mf[i],w[i]];return vals.some(x=>x===null||!Number.isFinite(x))?null:vals.reduce((x,y)=>x+y,0)/4})}
+function calcGodmodeLevels(bars,gm){let hi=0,lo=0,lastRes=null,lastSup=null,priorRes=null,priorSup=null;for(let i=0;i<gm.length;i++){const v=gm[i];hi=v!==null&&v>70?hi+1:0;lo=v!==null&&v<30?lo+1:0;if(hi===5){priorRes=lastRes;lastRes={high:bars[i].high,low:bars[i].low}}if(lo===5){priorSup=lastSup;lastSup={high:bars[i].high,low:bars[i].low}}}return {resistanceHigh:lastRes?.high??null,resistanceLow:lastRes?.low??null,supportHigh:lastSup?.high??null,supportLow:lastSup?.low??null,nextSupply:priorRes?.low??null,nextDemand:priorSup?.high??null}}
+
+async function analyzeSignalSymbol(symbol, ticker) {
+  const raw = await getKlines(symbol, "15m", 120);
+  const now = Date.now();
+  const closedRows = raw.filter(row => Number(row[6]) <= now);
+  if (closedRows.length < 60) return null;
+  const bars = closedRows.map(k => ({
+    time: Math.floor(Number(k[0]) / 1000),
+    open: Number(k[1]), high: Number(k[2]), low: Number(k[3]),
+    close: Number(k[4]), volume: Number(k[5])
+  }));
+  const ut = calcUt(bars);
+  const god = calcGodmode(bars);
+  const levels = calcGodmodeLevels(bars, god);
+  const i = bars.length - 1, prev = i - 1;
+  if (prev < 1) return null;
+  const candle = bars[i], prior = bars[prev];
+  const recent = new Set(bars.slice(Math.max(0, i - 4), i + 1).map(x => x.time));
+  const utBuy = ut.marks.some(m => m.text === "UT AL" && recent.has(m.time));
+  const utSell = ut.marks.some(m => m.text === "UT SAT" && recent.has(m.time));
+  const longBreak = levels.resistanceHigh !== null && prior.close <= levels.resistanceHigh && candle.close > levels.resistanceHigh;
+  const shortBreak = levels.supportLow !== null && prior.close >= levels.supportLow && candle.close < levels.supportLow;
+  const direction = utBuy && longBreak ? "LONG" : utSell && shortBreak ? "SHORT" : "TAKİP";
+  if (direction === "TAKİP") return null;
+  const entry = candle.close;
+  const stop = direction === "LONG"
+    ? Math.min(prior.low, levels.resistanceLow ?? prior.low)
+    : Math.max(prior.high, levels.supportHigh ?? prior.high);
+  const risk = Math.abs(entry - stop);
+  if (!Number.isFinite(risk) || risk <= 0) return null;
+  const tp1 = direction === "LONG" ? entry + risk * 1.5 : entry - risk * 1.5;
+  const tp2 = direction === "LONG" ? entry + risk * 2 : entry - risk * 2;
+  const avgVol = bars.slice(-21, -1).reduce((s,b)=>s+b.volume,0) / 20;
+  const volumeRatio = avgVol > 0 ? candle.volume / avgVol : 0;
+  return {
+    symbol, direction, entry, stop, tp1, tp2, candleTime: candle.time,
+    price: candle.close, volumeRatio: Number(volumeRatio.toFixed(2)),
+    support: levels.supportLow, resistance: levels.resistanceHigh,
+    strategy: "UT Bot + Godmode bölge kırılımı"
+  };
+}
+
+async function sendTelegram(env, message) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID Secret eksik.");
+  const endpoint = "https://api.telegram.org/bot" + env.TELEGRAM_BOT_TOKEN + "/sendMessage";
+  const response = await fetch(endpoint, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text: message, disable_web_page_preview: true })
+  });
+  const result = await response.json();
+  if (!response.ok || !result.ok) throw new Error("Telegram gönderim hatası: " + (result.description || response.status));
+  return result;
+}
+
+async function scheduledScan(env) {
+  if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE KV binding eksik; tekrar eden Telegram sinyallerini önlemek için gerekli.");
+  const [info, tickers] = await Promise.all([
+    binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
+  ]);
+  const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT").map(s => s.symbol));
+  const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,15);
+  let sent = 0, errors = [];
+  for (let offset=0; offset<top.length; offset+=5) {
+    const batch = await Promise.all(top.slice(offset,offset+5).map(async ticker => {
+      try { return await analyzeSignalSymbol(ticker.symbol, ticker); }
+      catch (e) { errors.push(ticker.symbol + ": " + e.message); return null; }
+    }));
+    for (const signal of batch.filter(Boolean)) {
+      const key = "signal:" + signal.symbol + ":" + signal.candleTime;
+      if (await env.SIGNAL_DEDUPE.get(key)) continue;
+      const fmt = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
+      const msg = "🟢 " + signal.symbol + " · " + signal.direction +
+        "\n📍 Giriş: " + fmt(signal.entry) +
+        "\n🛑 Stop: " + fmt(signal.stop) +
+        "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) +
+        "\n📊 Hacim oranı: " + signal.volumeRatio +
+        "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
+        "\nUT Bot + Godmode bölge kırılımı teyidi. Otomatik emir gönderilmez.";
+      await sendTelegram(env, msg);
+      await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
+      sent++;
+    }
+  }
+  return { scanned: top.length, sent, errors: errors.slice(0,10) };
+}
+
+
 async function analyzeSymbol(symbol) {
   const [k4, k1, k15] = await Promise.all([
     getKlines(symbol, "4h", 100), getKlines(symbol, "1h", 100), getKlines(symbol, "15m", 100)
@@ -201,12 +297,21 @@ Yalnızca JSON döndür, markdown kullanma. Şema:
 }
 
 export default {
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(scheduledScan(env).catch(error => console.error("Scheduled scan failed:", error)));
+  },
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USD-M Futures", chartOverlay: true, model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USD-M Futures", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: true, strategy: "UT Bot + Godmode zone breakout (chart logic port)" , model: "gemini-3.5-flash-lite" });
+      }
+      if (url.pathname === "/scanner" && request.method === "GET") {
+        const requested = Number(url.searchParams.get("limit") || 15);
+        const limit = Math.min(30, Math.max(1, Number.isFinite(requested) ? requested : 15));
+        const results = await runScanner(limit);
+        return json({ ok: true, count: results.length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
