@@ -235,7 +235,7 @@ async function analyzeImages(body, env) {
     ? body.charts.slice(0, 12).map((chart, index) => ({ label: "Grafik " + (index + 1), data: chart.image }))
     : [{ label: "Grafik 1", data: images.h4 }, { label: "Grafik 2", data: images.h1 }, { label: "Grafik 3", data: images.m15 }].filter(item => item.data);
   if (!inputs.length) throw new Error("En az bir grafik görseli gerekli.");
-  const prompt = "Sen deneyimli bir kripto vadeli işlem teknik analiz uzmanısın. Kullanıcı bir veya birden fazla grafik yüklemiş olabilir. HER GÖRSELİ TEK TEK incele ve zaman dilimini grafiğin kendi üst çubuğundaki TradingView ibaresinden kendin tespit et. Kullanıcıdan zaman dilimi seçmesini bekleme; yükleme sırasına göre 4H/1H/15M varsayma. ÖNEMLİ TÜRKÇE ARAYÜZ KURALI: TradingView Türkçe arayüzünde '4s' = 4 saat (4H), '1s' = 1 saat (1H), '15dk' = 15 dakika (15M), '5dk' = 5 dakika (5M), '1g' = 1 gün (1D). Küçük 's' harfini saniye sanma; bu arayüzde saat kısaltmasıdır. Her görsel için tespit ettiğin zaman dilimini timeframe_detections listesine yaz. İbare kırpılmış/okunamıyorsa 'BELİRLENEMEDİ' yaz ve zaman dilimi uydurma. Tek grafik yüklenmişse yalnızca o grafiği analiz et; 4H/1H/15M eksik diye hata verme. Birden fazla grafik varsa tespit edilen zaman dilimlerine göre büyük zaman dilimini yön filtresi, küçük zaman dilimini giriş teyidi olarak değerlendir; çelişki varsa belirt. Borsa: " + (body.exchange || "OKX") + ". Parite: " + (body.pair || "grafikten belirle") + ". Kullanıcının yazdığı fiyat: " + (body.price || "belirtilmedi") + ".
+  const prompt = `Sen deneyimli bir kripto vadeli işlem teknik analiz uzmanısın. Kullanıcı bir veya birden fazla grafik yüklemiş olabilir. HER GÖRSELİ TEK TEK incele ve zaman dilimini grafiğin kendi üst çubuğundaki TradingView ibaresinden kendin tespit et. Kullanıcıdan zaman dilimi seçmesini bekleme; yükleme sırasına göre 4H/1H/15M varsayma. ÖNEMLİ TÜRKÇE ARAYÜZ KURALI: TradingView Türkçe arayüzünde '4s' = 4 saat (4H), '1s' = 1 saat (1H), '15dk' = 15 dakika (15M), '5dk' = 5 dakika (5M), '1g' = 1 gün (1D). Küçük 's' harfini saniye sanma; bu arayüzde saat kısaltmasıdır. Her görsel için tespit ettiğin zaman dilimini timeframe_detections listesine yaz. İbare kırpılmış/okunamıyorsa 'BELİRLENEMEDİ' yaz ve zaman dilimi uydurma. Tek grafik yüklenmişse yalnızca o grafiği analiz et; 4H/1H/15M eksik diye hata verme. Birden fazla grafik varsa tespit edilen zaman dilimlerine göre büyük zaman dilimini yön filtresi, küçük zaman dilimini giriş teyidi olarak değerlendir; çelişki varsa belirt. Borsa: " + (body.exchange || "OKX") + ". Parite: " + (body.pair || "grafikten belirle") + ". Kullanıcının yazdığı fiyat: " + (body.price || "belirtilmedi") + ".
 
 ANALİZ: CHoCH, BOS, destek/direnç, breakout-pullback, failed breakout, Fibonacci, likidite sweep, Order Block, FVG, Breaker, OTE, RSI/momentum ve formasyonları (OBO/TOBO, ikili-üçlü tepe/dip, üçgen, bayrak/flama, fincan-kulp, Wolfe Wave, Adam-Eve, kanal, takoz) incele. Yüklenen zaman dilimleri arasında en yüksek olan ana yönü belirle; daha düşük zaman dilimleri giriş teyidi sağlar. Yalnızca mevcut görsellerde görülen verileri kullan. Net teyit yoksa BEKLE yaz. Görselde okunmayan fiyatı ASLA uydurma.
 
@@ -272,7 +272,8 @@ Yalnızca JSON döndür, markdown kullanma. Şema:
 "note":"..."
 }
 }
-Örnek koordinatlar sadece şemayı anlatır; gerçek grafiğe göre ölç. Fiyatı veya konumu görselden güvenilir biçimde belirleyemiyorsan y=null bırak. Hiçbir zaman örnek koordinatları kopyalama.`;
+Örnek koordinatlar sadece şemayı anlatır; gerçek grafiğe göre ölç. Fiyatı veya konumu görselden güvenilir biçimde belirleyemiyorsan y=null bırak. Hiçbir zaman örnek koordinatları kopyalama.\`;
+`;
   const parts = [{ text: prompt }];
   for (const item of inputs) {
     if (!item.data) throw new Error(item.label + " grafik eksik.");
@@ -316,12 +317,6 @@ export default {
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
         return json({ ok: true, message: "Binance Futures bağlantısı başarılı.", candles });
-      }
-      if (url.pathname === "/scanner" && request.method === "GET") {
-        const requested = Number(url.searchParams.get("limit") || 15);
-        const limit = Math.min(30, Math.max(1, Number.isFinite(requested) ? requested : 15));
-        const results = await runScanner(limit);
-        return json({ ok: true, count: results.length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/klines" && request.method === "GET") {
         const symbol = (url.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
