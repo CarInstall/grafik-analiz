@@ -265,9 +265,6 @@ async function runScan(){
  }catch(e){status.textContent="OKX tarama hatası: "+e.message;const rows=document.getElementById("scanRows");rows.replaceChildren();const tr=document.createElement("tr"),td=document.createElement("td");td.colSpan=18;td.textContent="OKX canlı verisi alınamadı: "+e.message;tr.appendChild(td);rows.appendChild(tr)}
  finally{scanBusy=false;btn.disabled=false;btn.textContent="ŞİMDİ TARA"}
 }
-renderStrong();
-
-
 // Binance USDT-M scanner — UT Bot + Godmode API only. Legacy MTF logic removed.
 let binanceRadarBusy=false;
 async function runBinanceRadar(){
@@ -300,6 +297,8 @@ async function runBinanceRadar(){
 }
 document.getElementById("binanceRadarStart").addEventListener("click",runBinanceRadar);
 setInterval(()=>{const a=document.getElementById("binanceRadarAuto");if(a&&a.checked)runBinanceRadar()},120000);
+// Render the legacy terminal only after the Binance scanner handlers are safely attached.
+try{renderStrong()}catch(e){console.error("Legacy terminal render skipped:",e)}
 let activeChartSetup=null, chartCandles=[], activeBar="15m", showTradeLevels=false;
 const chartModal=document.getElementById("coinChartModal");
 let liveChartRefresh=null;
