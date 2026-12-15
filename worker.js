@@ -137,19 +137,27 @@ async function analyzeSignalSymbol(symbol,ticker){
   if(isExcludedNonCrypto(symbol))return null;
   const now=Date.now();
   const rows=await getKlines(symbol,"15m",200);
-  const bars=toBars(rows.filter(k=>Number(k[6])<=now));
-  if(bars.length<30)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,reason:"UT Bot için yeterli kapanmış mum yok.",utSignal:"NONE"};
-  const ut=calcUtBotSignal(bars,3,10);
-  const last=bars.at(-1),previous=bars.slice(-21,-1);
+  const allBars=toBars(rows);
+  const closedBars=allBars.filter(b=>b.closeTime<=now);
+  const liveBar=allBars.find(b=>b.closeTime>now) || null;
+  if(closedBars.length<30)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,reason:"UT Bot için yeterli kapanmış mum yok.",utSignal:"NONE",liveSignal:"NONE"};
+  const ut=calcUtBotSignal(closedBars,3,10);
+  // UT Bot'un açık mumdaki anlık kesişimi: erken uyarı, mum kapanışında teyit edilmek zorunda değildir.
+  const liveUt=liveBar?calcUtBotSignal([...closedBars,liveBar],3,10):{signal:"NONE",stop:null,atr:null};
+  const last=closedBars.at(-1),previous=closedBars.slice(-21,-1);
   const support=Math.min(...previous.map(b=>b.low)),resistance=Math.max(...previous.map(b=>b.high));
-  const closes=bars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14);
+  const closes=closedBars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14);
   const avgVol=previous.reduce((sum,b)=>sum+b.volume,0)/previous.length;
   const volumeRatio=avgVol>0?last.volume/avgVol:0;
   const direction=ut.signal==="BUY"?"LONG":ut.signal==="SELL"?"SHORT":"TAKİP";
+  const earlyDirection=liveUt.signal==="BUY"?"LONG":liveUt.signal==="SELL"?"SHORT":null;
+  const earlyEntry=earlyDirection?(liveBar.close):null;
+  const earlyStop=earlyDirection==="LONG"?earlyEntry*0.98:earlyDirection==="SHORT"?earlyEntry*1.02:null;
+  const earlyTp=earlyDirection==="LONG"?earlyEntry*1.025:earlyDirection==="SHORT"?earlyEntry*0.975:null;
   const entry=direction==="TAKİP"?null:last.close;
   const stop=direction==="LONG"?entry*0.98:direction==="SHORT"?entry*1.02:null;
   const tp=direction==="LONG"?entry*1.025:direction==="SHORT"?entry*0.975:null;
-  return {symbol,direction,entry,stop,tp1:tp,tp2:tp,riskReward:direction==="TAKİP"?null:"1:1.25 (hedef %2,5 / stop %2)",candleTime:last.time,price:last.close,utSignal:ut.signal,utTrailingStop:ut.stop,utAtr:ut.atr,utKeyValue:3,utAtrPeriod:10,godmode:null,score:direction==="TAKİP"?0:100,longScore:direction==="LONG"?100:0,shortScore:direction==="SHORT"?100:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support,resistance,confirmed:direction!=="TAKİP",strategy:"TradingView UT Bot | 15M | Key Value 3 | ATR Period 10",change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+  return {symbol,direction,entry,stop,tp1:tp,tp2:tp,riskReward:direction==="TAKİP"?null:"1:1.25 (hedef %2,5 / stop %2)",candleTime:last.time,price:last.close,utSignal:ut.signal,utTrailingStop:ut.stop,utAtr:ut.atr,liveSignal:liveUt.signal,liveDirection:earlyDirection,liveEntry:earlyEntry,liveStop:earlyStop,liveTp1:earlyTp,liveCandleTime:liveBar?.time||null,livePrice:liveBar?.close??null,utKeyValue:3,utAtrPeriod:10,godmode:null,score:direction==="TAKİP"?0:100,longScore:direction==="LONG"?100:0,shortScore:direction==="SHORT"?100:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support,resistance,confirmed:direction!=="TAKİP",strategy:"TradingView UT Bot | 15M | Key Value 3 | ATR Period 10 | live early warning",change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
 }
 
 async function sendTelegram(env, message) {
@@ -179,21 +187,39 @@ async function scheduledScan(env) {
       catch (e) { errors.push(ticker.symbol + ": " + e.message); return null; }
     }));
     for (const signal of batch.filter(Boolean)) {
-      // Telegram'a yalnızca tam doğrulanmış ve fiyat seviyeleri geçerli sinyaller gider.
-      // TAKİP kayıtları veya eksik seviyeler hiçbir zaman bildirim oluşturmaz.
-      if (!signal.confirmed || !["LONG", "SHORT"].includes(signal.direction) ||
+      const fmt = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
+      // Açık 15M mumdaki UT Bot kesişimi erkenden bildirilir; bu uyarı geçicidir.
+      if (["LONG","SHORT"].includes(signal.liveDirection) &&
+          [signal.liveEntry,signal.liveStop,signal.liveTp1].every(v=>Number.isFinite(Number(v))) &&
+          signal.liveCandleTime) {
+        const earlyKey = "early:" + signal.symbol + ":" + signal.liveCandleTime;
+        if (!(await env.SIGNAL_DEDUPE.get(earlyKey))) {
+          const earlyMsg = (signal.liveDirection==="LONG"?"🟢 ":"🔴 ") + signal.symbol + " · ERKEN " + signal.liveDirection +
+            "\n📍 Anlık giriş: " + fmt(signal.liveEntry) +
+            "\n🛑 Referans stop: " + fmt(signal.liveStop) +
+            "\n🎯 Referans TP: " + fmt(signal.liveTp1) +
+            "\n⏱ Açık 15M mum: " + new Date(signal.liveCandleTime*1000).toISOString() +
+            "\n⚠️ UT Bot kesişimi mum kapanmadan oluştu. Kapanışta kaybolabilir; kesinleşmiş sinyal değildir.";
+          try {
+            await sendTelegram(env,earlyMsg);
+            await env.SIGNAL_DEDUPE.put(earlyKey,"sent",{expirationTtl:1209600});
+            sent++;
+          } catch(error) { errors.push(signal.symbol+" erken Telegram: "+error.message); }
+        }
+      }
+      // Kapanmış mumdaki teyit ayrı bildirilir.
+      if (!signal.confirmed || !["LONG","SHORT"].includes(signal.direction) ||
           ![signal.entry, signal.stop, signal.tp1, signal.tp2].every(v => Number.isFinite(Number(v))) ||
           !signal.candleTime) continue;
       const key = "signal:" + signal.symbol + ":" + signal.candleTime;
       if (await env.SIGNAL_DEDUPE.get(key)) continue;
-      const fmt = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
-      const msg = (signal.direction === "LONG" ? "🟢 " : "🔴 ") + signal.symbol + " · " + signal.direction +
+      const msg = (signal.direction === "LONG" ? "🟢 " : "🔴 ") + signal.symbol + " · TEYİTLİ " + signal.direction +
         "\n📍 Giriş: " + fmt(signal.entry) +
         "\n🛑 Stop: " + fmt(signal.stop) +
         "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) +
         "\n📊 Hacim oranı: " + signal.volumeRatio +
         "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
-        "\nTradingView UT Bot SELL/BUY teyidi (15M kapanış). Otomatik emir gönderilmez.";
+        "\nTradingView UT Bot kapanmış mum teyidi. Otomatik emir gönderilmez.";
       try {
         await sendTelegram(env, msg);
         await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
