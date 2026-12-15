@@ -236,7 +236,7 @@ async function scheduledScan(env) {
   const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
   // Free plan: 50 external subrequests per invocation. 15 parite x 3 timeframe + 2 piyasa isteği = 47.
-  const batchSize = 15;
+  const batchSize = 10;
   const cursorKey = "scanner:top100:cursor";
   const cursor = Number(await env.SIGNAL_DEDUPE.get(cursorKey) || 0) % Math.max(1,top.length);
   const selected = Array.from({length:Math.min(batchSize,top.length)},(_,i)=>top[(cursor+i)%top.length]);
@@ -459,10 +459,10 @@ export default {
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
-        const requested = Number(url.searchParams.get("limit") || 15);
-        const limit = Math.min(15, Math.max(1, Number.isFinite(requested) ? requested : 15));
+        const requested = Number(url.searchParams.get("limit") || 10);
+        const limit = Math.min(10, Math.max(1, Number.isFinite(requested) ? requested : 10));
         const results = await runScanner(limit);
-        return json({ ok: true, planMode:"FREE_SAFE_MAX_15", count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
+        return json({ ok: true, planMode:"FREE_SAFE_MAX_10", count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
