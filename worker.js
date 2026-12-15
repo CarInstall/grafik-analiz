@@ -133,31 +133,86 @@ function calcUtBotSignal(bars,keyValue=3,atrPeriod=10){
   return {signal:buy?"BUY":sell?"SELL":"NONE",stop:trailing[i],atr:atr[i],barTime:bars[i].time};
 }
 
+function getClosedRows(rows, now=Date.now()) {
+  return rows.filter(row => Number(row[6]) < now);
+}
+
+function findSwings(bars, left=2, right=2) {
+  const highs=[], lows=[];
+  for(let i=left;i<bars.length-right;i++){
+    let isHigh=true,isLow=true;
+    for(let j=i-left;j<=i+right;j++){
+      if(j===i)continue;
+      if(bars[j].high>=bars[i].high)isHigh=false;
+      if(bars[j].low<=bars[i].low)isLow=false;
+    }
+    if(isHigh)highs.push({index:i,price:bars[i].high});
+    if(isLow)lows.push({index:i,price:bars[i].low});
+  }
+  return {highs,lows};
+}
+
 async function analyzeSignalSymbol(symbol,ticker){
   if(isExcludedNonCrypto(symbol))return null;
+  const [raw4h,raw1h,raw15m]=await Promise.all([
+    getKlines(symbol,"4h",250),
+    getKlines(symbol,"1h",150),
+    getKlines(symbol,"15m",120)
+  ]);
   const now=Date.now();
-  const rows=await getKlines(symbol,"15m",200);
-  const allBars=toBars(rows);
-  const closedBars=allBars.filter(b=>b.closeTime<=now);
-  const liveBar=allBars.find(b=>b.closeTime>now) || null;
-  if(closedBars.length<30)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,reason:"UT Bot için yeterli kapanmış mum yok.",utSignal:"NONE",liveSignal:"NONE"};
-  const ut=calcUtBotSignal(closedBars,3,10);
-  // UT Bot'un açık mumdaki anlık kesişimi: erken uyarı, mum kapanışında teyit edilmek zorunda değildir.
-  const liveUt=liveBar?calcUtBotSignal([...closedBars,liveBar],3,10):{signal:"NONE",stop:null,atr:null};
-  const last=closedBars.at(-1),previous=closedBars.slice(-21,-1);
-  const support=Math.min(...previous.map(b=>b.low)),resistance=Math.max(...previous.map(b=>b.high));
-  const closes=closedBars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14);
-  const avgVol=previous.reduce((sum,b)=>sum+b.volume,0)/previous.length;
+  const rows4=getClosedRows(raw4h,now), rows1=getClosedRows(raw1h,now), rows15=getClosedRows(raw15m,now);
+  if(rows4.length<205||rows1.length<40||rows15.length<35){
+    return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Çoklu zaman dilimi için yeterli kapanmış mum yok.",strategy:"4H EMA200 + 1H yapı + 15M tetik"};
+  }
+  const bars4=toBars(rows4), bars1=toBars(rows1), bars15=toBars(rows15);
+  const closes4=bars4.map(b=>b.close), closes1=bars1.map(b=>b.close), closes15=bars15.map(b=>b.close);
+  const ema200_4h=ema(closes4,200), ema50_1h=ema(closes1,50), ema20_15m=ema(closes15,20);
+  const last4=bars4.at(-1), last1=bars1.at(-1), last=bars15.at(-1);
+  const trend4h=last4.close>ema200_4h?"YUKARI":last4.close<ema200_4h?"AŞAĞI":"NÖTR";
+  const swing1=findSwings(bars1.slice(-80));
+  const h1=swing1.highs.slice(-2), l1=swing1.lows.slice(-2);
+  const bullishStructure=h1.length===2&&l1.length===2&&h1[1].price>h1[0].price&&l1[1].price>l1[0].price;
+  const bearishStructure=h1.length===2&&l1.length===2&&h1[1].price<h1[0].price&&l1[1].price<l1[0].price;
+  const structure1h=bullishStructure?"HH/HL":bearishStructure?"LH/LL":"KARMA";
+  const prior=bars15.slice(-21,-1);
+  const priorHigh=Math.max(...prior.map(b=>b.high)), priorLow=Math.min(...prior.map(b=>b.low));
+  const recentSwings=findSwings(bars15.slice(-45));
+  const latestLow=recentSwings.lows.at(-1)?.price??Math.min(...bars15.slice(-12,-1).map(b=>b.low));
+  const latestHigh=recentSwings.highs.at(-1)?.price??Math.max(...bars15.slice(-12,-1).map(b=>b.high));
+  const currentRsi=calcRsiWilder(closes15,14);
+  const avgVol=prior.reduce((sum,b)=>sum+b.volume,0)/Math.max(1,prior.length);
   const volumeRatio=avgVol>0?last.volume/avgVol:0;
-  const direction=ut.signal==="BUY"?"LONG":ut.signal==="SELL"?"SHORT":"TAKİP";
-  const earlyDirection=liveUt.signal==="BUY"?"LONG":liveUt.signal==="SELL"?"SHORT":null;
-  const earlyEntry=earlyDirection?(liveBar.close):null;
-  const earlyStop=earlyDirection==="LONG"?earlyEntry*0.98:earlyDirection==="SHORT"?earlyEntry*1.02:null;
-  const earlyTp=earlyDirection==="LONG"?earlyEntry*1.025:earlyDirection==="SHORT"?earlyEntry*0.975:null;
+  const bullishTrigger=last.close>priorHigh&&last.close>ema20_15m&&currentRsi>=50&&volumeRatio>=1.0;
+  const bearishTrigger=last.close<priorLow&&last.close<ema20_15m&&currentRsi<=50&&volumeRatio>=1.0;
+  const longSetup=trend4h==="YUKARI"&&last1.close>ema50_1h&&(bullishStructure||structure1h==="KARMA")&&bullishTrigger;
+  const shortSetup=trend4h==="AŞAĞI"&&last1.close<ema50_1h&&(bearishStructure||structure1h==="KARMA")&&bearishTrigger;
+  const direction=longSetup?"LONG":shortSetup?"SHORT":"TAKİP";
   const entry=direction==="TAKİP"?null:last.close;
-  const stop=direction==="LONG"?entry*0.98:direction==="SHORT"?entry*1.02:null;
-  const tp=direction==="LONG"?entry*1.025:direction==="SHORT"?entry*0.975:null;
-  return {symbol,direction,entry,stop,tp1:tp,tp2:tp,riskReward:direction==="TAKİP"?null:"1:1.25 (hedef %2,5 / stop %2)",candleTime:last.time,price:last.close,utSignal:ut.signal,utTrailingStop:ut.stop,utAtr:ut.atr,liveSignal:liveUt.signal,liveDirection:earlyDirection,liveEntry:earlyEntry,liveStop:earlyStop,liveTp1:earlyTp,liveCandleTime:liveBar?.time||null,livePrice:liveBar?.close??null,utKeyValue:3,utAtrPeriod:10,godmode:null,score:direction==="TAKİP"?0:100,longScore:direction==="LONG"?100:0,shortScore:direction==="SHORT"?100:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support,resistance,confirmed:direction!=="TAKİP",strategy:"TradingView UT Bot | 15M | Key Value 3 | ATR Period 10 | live early warning",change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+  const rawStop=direction==="LONG"?latestLow:direction==="SHORT"?latestHigh:null;
+  const stop=entry!==null&&rawStop!==null&&((direction==="LONG"&&rawStop<entry)||(direction==="SHORT"&&rawStop>entry))?rawStop:null;
+  const risk=stop===null?null:Math.abs(entry-stop);
+  const validRisk=risk!==null&&risk>entry*0.001&&risk<entry*0.04;
+  const finalDirection=direction!=="TAKİP"&&validRisk?direction:"TAKİP";
+  const finalEntry=finalDirection==="TAKİP"?null:entry;
+  const finalStop=finalDirection==="TAKİP"?null:stop;
+  const finalRisk=finalDirection==="TAKİP"?null:risk;
+  const tp=(multiple)=>finalDirection==="LONG"?finalEntry+finalRisk*multiple:finalDirection==="SHORT"?finalEntry-finalRisk*multiple:null;
+  const tp1=finalDirection==="TAKİP"?null:tp(1);
+  const tp2=finalDirection==="TAKİP"?null:tp(1.5);
+  const tp3=finalDirection==="TAKİP"?null:tp(2.5);
+  const score=finalDirection==="TAKİP"?0:Math.min(100,70+(volumeRatio>=1.5?10:0)+(structure1h!=="KARMA"?10:0)+(currentRsi>=55&&finalDirection==="LONG"||currentRsi<=45&&finalDirection==="SHORT"?10:0));
+  const reason=finalDirection==="LONG"?"4H yükseliş trendi, 1H yapı ve 15M yukarı kırılım/hacim teyidi aynı yönde.":finalDirection==="SHORT"?"4H düşüş trendi, 1H yapı ve 15M aşağı kırılım/hacim teyidi aynı yönde.":direction!=="TAKİP"?"Sinyal yönü oluştu ancak swing stop mesafesi risk filtresini geçmedi.":"4H trend, 1H piyasa yapısı ve 15M kırılım/hacim koşulları aynı yönde birleşmedi.";
+  return {
+    symbol,direction:finalDirection,entry:finalEntry,stop:finalStop,tp1,tp2,tp3,
+    riskReward:finalDirection==="TAKİP"?null:"1:2.5 (TP3)",
+    candleTime:last.time,price:last.close,score,
+    longScore:finalDirection==="LONG"?score:0,shortScore:finalDirection==="SHORT"?score:0,
+    rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),
+    support:priorLow,resistance:priorHigh,confirmed:finalDirection!=="TAKİP",
+    trend4h:trend4h,structure1h:structure1h,ema200_4h,ema50_1h,ema20_15m,
+    strategy:"4H EMA200 + 1H HH/HL-LH/LL + 15M breakout/volume + swing stop",
+    reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)
+  };
 }
 
 async function sendTelegram(env, message) {
@@ -216,10 +271,11 @@ async function scheduledScan(env) {
       const msg = (signal.direction === "LONG" ? "🟢 " : "🔴 ") + signal.symbol + " · TEYİTLİ " + signal.direction +
         "\n📍 Giriş: " + fmt(signal.entry) +
         "\n🛑 Stop: " + fmt(signal.stop) +
-        "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) +
-        "\n📊 Hacim oranı: " + signal.volumeRatio +
+        "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) + " · TP3: " + fmt(signal.tp3) +
+        "\n📊 Hacim oranı: " + signal.volumeRatio + " · Puan: " + signal.score + "/100" +
+        "\n🧭 4H: " + signal.trend4h + " · 1H: " + signal.structure1h +
         "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
-        "\nTradingView UT Bot kapanmış mum teyidi. Otomatik emir gönderilmez.";
+        "\nÇoklu zaman dilimi teyidi. Kaldıraç ve otomatik emir kullanılmaz.";
       try {
         await sendTelegram(env, msg);
         await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
@@ -410,7 +466,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "TradingView UT Bot 15M | Key Value 3 | ATR Period 10" , model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "4H EMA200 + 1H market structure + 15M breakout/volume + swing stop" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/telegram-test" && request.method === "POST") {
         if (!env.GEMINI_API_KEY) return json({ ok:false, error:"GEMINI_API_KEY Secret tanımlanmamış." }, 503);
