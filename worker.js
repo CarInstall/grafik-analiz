@@ -58,15 +58,27 @@ async function bybitFallback(path) {
 
 async function binance(path) {
   const url = new URL("https://fapi.binance.com" + path);
-  const response = await fetch(url.toString(), {
-    headers: { "Accept": "application/json" },
-    signal: AbortSignal.timeout(12000)
-  });
-  const data = await readApiJson(response, "Binance Futures API");
-  if (!response.ok || (data && typeof data === "object" && data.code && Number(data.code) < 0)) {
-    throw new Error("Binance Futures HTTP " + response.status + ": " + (data.msg || "API hatası"));
+  let primaryError = null;
+  try {
+    const response = await fetch(url.toString(), {
+      headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(12000)
+    });
+    const data = await readApiJson(response, "Binance Futures API");
+    if (!response.ok || (data && typeof data === "object" && data.code && Number(data.code) < 0)) {
+      throw new Error("Binance Futures HTTP " + response.status + ": " + (data.msg || "API hatası"));
+    }
+    return data;
+  } catch (error) {
+    primaryError = error;
   }
-  return data;
+  // Cloudflare Worker çıkış IP'si Binance WAF tarafından 403 alırsa
+  // aynı sembol ve zaman dilimi için Bybit USDT perpetual verisine geç.
+  try {
+    return await bybitFallback(path);
+  } catch (fallbackError) {
+    throw new Error("Binance erişemedi: " + primaryError.message + " | Bybit yedeği de başarısız: " + fallbackError.message);
+  }
 }
 
 function ema(values, period) {
