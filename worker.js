@@ -184,8 +184,8 @@ async function analyzeSignalSymbol(symbol,ticker){
   const volumeRatio=avgVol>0?last.volume/avgVol:0;
   const bullishTrigger=last.close>priorHigh&&last.close>ema20_15m&&currentRsi>=50&&volumeRatio>=1.0;
   const bearishTrigger=last.close<priorLow&&last.close<ema20_15m&&currentRsi<=50&&volumeRatio>=1.0;
-  const longSetup=trend4h==="YUKARI"&&last1.close>ema50_1h&&(bullishStructure||structure1h==="KARMA")&&bullishTrigger;
-  const shortSetup=trend4h==="AŞAĞI"&&last1.close<ema50_1h&&(bearishStructure||structure1h==="KARMA")&&bearishTrigger;
+  const longSetup=trend4h==="YUKARI"&&last1.close>ema50_1h&&bullishStructure&&bullishTrigger;
+  const shortSetup=trend4h==="AŞAĞI"&&last1.close<ema50_1h&&bearishStructure&&bearishTrigger;
   const direction=longSetup?"LONG":shortSetup?"SHORT":"TAKİP";
   const entry=direction==="TAKİP"?null:last.close;
   const rawStop=direction==="LONG"?latestLow:direction==="SHORT"?latestHigh:null;
