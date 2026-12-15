@@ -57,9 +57,16 @@ async function bybitFallback(path) {
 }
 
 async function binance(path) {
-  // Cloudflare Worker'ın subrequest sınırını aşmamak için Binance hostlarını
-  // tek tek denemek yerine doğrudan Bybit USDT perpetual piyasa verisini kullan.
-  return bybitFallback(path);
+  const url = new URL("https://fapi.binance.com" + path);
+  const response = await fetch(url.toString(), {
+    headers: { "Accept": "application/json" },
+    signal: AbortSignal.timeout(12000)
+  });
+  const data = await readApiJson(response, "Binance Futures API");
+  if (!response.ok || (data && typeof data === "object" && data.code && Number(data.code) < 0)) {
+    throw new Error("Binance Futures HTTP " + response.status + ": " + (data.msg || "API hatası"));
+  }
+  return data;
 }
 
 function ema(values, period) {
@@ -92,31 +99,45 @@ function calcRma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;le
 function calcRsiWilder(closes,n=14){if(closes.length<=n)return 50;const gains=[],losses=[];for(let i=1;i<closes.length;i++){const d=closes[i]-closes[i-1];gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}const ag=calcRma(gains,n),al=calcRma(losses,n),g=ag.at(-1),l=al.at(-1);if(l===0)return 100;if(g===0)return 0;return 100-100/(1+g/l)}
 function toBars(rows){return rows.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5]),closeTime:Number(k[6])}))}
 function isExcludedNonCrypto(symbol){return /^(XAU|XAG|NVDA|SOXL|SOXS|EWY|TSLA|AAPL|AMZN|MSFT|META|GOOGL|COIN|MSTR|USO|UNG|GLD|SLV)USDT$/.test(symbol)}
+function calcUtBotSignal(bars,keyValue=3,atrPeriod=10){
+  if(!Array.isArray(bars)||bars.length<atrPeriod+2)return {signal:"NONE",stop:null,atr:null};
+  const tr=bars.map((b,i)=>i===0?b.high-b.low:Math.max(b.high-b.low,Math.abs(b.high-bars[i-1].close),Math.abs(b.low-bars[i-1].close)));
+  const atr=calcRma(tr,atrPeriod);
+  const trailing=Array(bars.length).fill(null);
+  for(let i=0;i<bars.length;i++){
+    if(atr[i]===null)continue;
+    const src=bars[i].close,prevSrc=i>0?bars[i-1].close:src;
+    const prevStop=i>0&&Number.isFinite(trailing[i-1])?trailing[i-1]:0;
+    const loss=keyValue*atr[i];
+    if(src>prevStop&&prevSrc>prevStop)trailing[i]=Math.max(prevStop,src-loss);
+    else if(src<prevStop&&prevSrc<prevStop)trailing[i]=Math.min(prevStop,src+loss);
+    else if(src>prevStop)trailing[i]=src-loss;
+    else trailing[i]=src+loss;
+  }
+  const i=bars.length-1,p=i-1;
+  if(p<0||!Number.isFinite(trailing[i])||!Number.isFinite(trailing[p]))return {signal:"NONE",stop:trailing[i],atr:atr[i]};
+  const buy=bars[p].close<=trailing[p]&&bars[i].close>trailing[i];
+  const sell=bars[p].close>=trailing[p]&&bars[i].close<trailing[i];
+  return {signal:buy?"BUY":sell?"SELL":"NONE",stop:trailing[i],atr:atr[i],barTime:bars[i].time};
+}
+
 async function analyzeSignalSymbol(symbol,ticker){
   if(isExcludedNonCrypto(symbol))return null;
   const now=Date.now();
-  const [r4,r1,r15]=await Promise.all([getKlines(symbol,"4h",260),getKlines(symbol,"1h",120),getKlines(symbol,"15m",120)]);
-  const closed=rows=>rows.filter(k=>Number(k[6])<=now);
-  const b4=toBars(closed(r4)),b1=toBars(closed(r1)),b15=toBars(closed(r15));
-  if(b4.length<201||b1.length<51||b15.length<22)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,reason:"EMA veya likidite hesabı için yeterli kapanmış mum yok."};
-  const c4=b4.map(x=>x.close),c1=b1.map(x=>x.close),c15=b15.map(x=>x.close);
-  const e4=calcEma(c4,200).at(-1),e1=calcEma(c1,50).at(-1);
-  const last=b15.at(-1),prev20=b15.slice(-21,-1);
-  const lowest=Math.min(...prev20.map(x=>x.low)),highest=Math.max(...prev20.map(x=>x.high));
-  const sweepLong=last.low<lowest&&last.close>lowest;
-  const sweepShort=last.high>highest&&last.close<highest;
-  const currentRsi=calcRsiWilder(c15,14);
-  const longScore=(last.close>e4?30:0)+(b1.at(-1).close>e1?25:0)+(sweepLong?25:0)+(last.close>last.open?10:0)+(currentRsi<=48?10:0);
-  const shortScore=(last.close<e4?30:0)+(b1.at(-1).close<e1?25:0)+(sweepShort?25:0)+(last.close<last.open?10:0)+(currentRsi>=52?10:0);
-  const goLong=last.close>e4&&b1.at(-1).close>e1&&sweepLong&&last.close>last.open&&currentRsi<=48&&longScore>=70;
-  const goShort=last.close<e4&&b1.at(-1).close<e1&&sweepShort&&last.close<last.open&&currentRsi>=52&&shortScore>=70;
-  const direction=goLong?"LONG":goShort?"SHORT":"TAKİP";
+  const rows=await getKlines(symbol,"15m",200);
+  const bars=toBars(rows.filter(k=>Number(k[6])<=now));
+  if(bars.length<30)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,reason:"UT Bot için yeterli kapanmış mum yok.",utSignal:"NONE"};
+  const ut=calcUtBotSignal(bars,3,10);
+  const last=bars.at(-1),previous=bars.slice(-21,-1);
+  const support=Math.min(...previous.map(b=>b.low)),resistance=Math.max(...previous.map(b=>b.high));
+  const closes=bars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14);
+  const avgVol=previous.reduce((sum,b)=>sum+b.volume,0)/previous.length;
+  const volumeRatio=avgVol>0?last.volume/avgVol:0;
+  const direction=ut.signal==="BUY"?"LONG":ut.signal==="SELL"?"SHORT":"TAKİP";
   const entry=direction==="TAKİP"?null:last.close;
   const stop=direction==="LONG"?entry*0.98:direction==="SHORT"?entry*1.02:null;
   const tp=direction==="LONG"?entry*1.025:direction==="SHORT"?entry*0.975:null;
-  const avgVol=b15.slice(-21,-1).reduce((s,b)=>s+b.volume,0)/20;
-  const volumeRatio=avgVol>0?last.volume/avgVol:0;
-  return {symbol,direction,entry,stop,tp1:tp,tp2:tp,riskReward:direction==="TAKİP"?null:"1:1.25 (hedef %2,5 / stop %2)",candleTime:last.time,price:last.close,utSignal:"KULLANILMIYOR",godmode:null,score:direction==="LONG"?longScore:direction==="SHORT"?shortScore:Math.max(longScore,shortScore),longScore,shortScore,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:lowest,resistance:highest,confirmed:direction!=="TAKİP",strategy:"4H EMA200 + 1H EMA50 + 15M likidite süpürmesi + RSI + mum teyidi",change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+  return {symbol,direction,entry,stop,tp1:tp,tp2:tp,riskReward:direction==="TAKİP"?null:"1:1.25 (hedef %2,5 / stop %2)",candleTime:last.time,price:last.close,utSignal:ut.signal,utTrailingStop:ut.stop,utAtr:ut.atr,utKeyValue:3,utAtrPeriod:10,godmode:null,score:direction==="TAKİP"?0:100,longScore:direction==="LONG"?100:0,shortScore:direction==="SHORT"?100:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support,resistance,confirmed:direction!=="TAKİP",strategy:"TradingView UT Bot | 15M | Key Value 3 | ATR Period 10",change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
 }
 
 async function sendTelegram(env, message) {
@@ -138,7 +159,7 @@ async function scheduledScan(env) {
     binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
   ]);
   const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
-  const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,15);
+  const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,30);
   let sent = 0, errors = [];
   for (let offset=0; offset<top.length; offset+=5) {
     const batch = await Promise.all(top.slice(offset,offset+5).map(async ticker => {
@@ -160,7 +181,7 @@ async function scheduledScan(env) {
         "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) +
         "\n📊 Hacim oranı: " + signal.volumeRatio +
         "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
-        "\n4H EMA200 + 1H EMA50 + 15M sweep teyidi. Otomatik emir gönderilmez.";
+        "\nTradingView UT Bot SELL/BUY teyidi (15M kapanış). Otomatik emir gönderilmez.";
       try {
         await sendTelegram(env, msg);
         await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
@@ -351,7 +372,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "USDT perpetual piyasa verisi (Bybit API yedeği)", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "4H EMA200 + 1H EMA50 + 15M sweep + RSI + candle confirmation" , model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "TradingView UT Bot 15M | Key Value 3 | ATR Period 10" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/telegram-test" && request.method === "POST") {
         if (!env.GEMINI_API_KEY) return json({ ok:false, error:"GEMINI_API_KEY Secret tanımlanmamış." }, 503);
@@ -368,7 +389,7 @@ export default {
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
-        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance veya Bybit yedek kaynak).", candles });
+        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance Futures).", candles });
       }
       if (url.pathname === "/klines" && request.method === "GET") {
         const symbol = (url.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
