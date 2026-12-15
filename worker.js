@@ -235,36 +235,22 @@ async function scheduledScan(env) {
   ]);
   const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
+  // Free plan: 50 external subrequests per invocation. 15 parite x 3 timeframe + 2 piyasa isteği = 47.
+  const batchSize = 15;
+  const cursorKey = "scanner:top100:cursor";
+  const cursor = Number(await env.SIGNAL_DEDUPE.get(cursorKey) || 0) % Math.max(1,top.length);
+  const selected = Array.from({length:Math.min(batchSize,top.length)},(_,i)=>top[(cursor+i)%top.length]);
+  await env.SIGNAL_DEDUPE.put(cursorKey,String((cursor+selected.length)%Math.max(1,top.length)));
   let sent = 0, errors = [];
-  for (let offset=0; offset<top.length; offset+=5) {
-    const batch = await Promise.all(top.slice(offset,offset+5).map(async ticker => {
+  for (let offset=0; offset<selected.length; offset+=5) {
+    const batch = await Promise.all(selected.slice(offset,offset+5).map(async ticker => {
       try { return await analyzeSignalSymbol(ticker.symbol, ticker); }
       catch (e) { errors.push(ticker.symbol + ": " + e.message); return null; }
     }));
     for (const signal of batch.filter(Boolean)) {
       const fmt = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
-      // Açık 15M mumdaki UT Bot kesişimi erkenden bildirilir; bu uyarı geçicidir.
-      if (["LONG","SHORT"].includes(signal.liveDirection) &&
-          [signal.liveEntry,signal.liveStop,signal.liveTp1].every(v=>Number.isFinite(Number(v))) &&
-          signal.liveCandleTime) {
-        const earlyKey = "early:" + signal.symbol + ":" + signal.liveCandleTime;
-        if (!(await env.SIGNAL_DEDUPE.get(earlyKey))) {
-          const earlyMsg = (signal.liveDirection==="LONG"?"🟢 ":"🔴 ") + signal.symbol + " · ERKEN " + signal.liveDirection +
-            "\n📍 Anlık giriş: " + fmt(signal.liveEntry) +
-            "\n🛑 Referans stop: " + fmt(signal.liveStop) +
-            "\n🎯 Referans TP: " + fmt(signal.liveTp1) +
-            "\n⏱ Açık 15M mum: " + new Date(signal.liveCandleTime*1000).toISOString() +
-            "\n⚠️ UT Bot kesişimi mum kapanmadan oluştu. Kapanışta kaybolabilir; kesinleşmiş sinyal değildir.";
-          try {
-            await sendTelegram(env,earlyMsg);
-            await env.SIGNAL_DEDUPE.put(earlyKey,"sent",{expirationTtl:1209600});
-            sent++;
-          } catch(error) { errors.push(signal.symbol+" erken Telegram: "+error.message); }
-        }
-      }
-      // Kapanmış mumdaki teyit ayrı bildirilir.
       if (!signal.confirmed || !["LONG","SHORT"].includes(signal.direction) ||
-          ![signal.entry, signal.stop, signal.tp1, signal.tp2].every(v => Number.isFinite(Number(v))) ||
+          ![signal.entry,signal.stop,signal.tp1,signal.tp2,signal.tp3].every(v => Number.isFinite(Number(v))) ||
           !signal.candleTime) continue;
       const key = "signal:" + signal.symbol + ":" + signal.candleTime;
       if (await env.SIGNAL_DEDUPE.get(key)) continue;
@@ -280,14 +266,11 @@ async function scheduledScan(env) {
         await sendTelegram(env, msg);
         await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
         sent++;
-      } catch (error) {
-        errors.push(signal.symbol + " Telegram: " + error.message);
-      }
+      } catch (error) { errors.push(signal.symbol + " Telegram: " + error.message); }
     }
   }
-  return { scanned: top.length, sent, errors: errors.slice(0,10) };
+  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BATCH_15" };
 }
-
 
 async function analyzeSymbol(symbol) {
   const [k4, k1, k15] = await Promise.all([
@@ -476,10 +459,10 @@ export default {
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
-        const requested = Number(url.searchParams.get("limit") || 100);
-        const limit = Math.min(100, Math.max(1, Number.isFinite(requested) ? requested : 100));
+        const requested = Number(url.searchParams.get("limit") || 15);
+        const limit = Math.min(15, Math.max(1, Number.isFinite(requested) ? requested : 15));
         const results = await runScanner(limit);
-        return json({ ok: true, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
+        return json({ ok: true, planMode:"FREE_SAFE_MAX_15", count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
