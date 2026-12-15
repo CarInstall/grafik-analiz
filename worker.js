@@ -152,12 +152,16 @@ function findSwings(bars, left=2, right=2) {
   return {highs,lows};
 }
 
-async function analyzeSignalSymbol(symbol,ticker){
+async function analyzeSignalSymbol(symbol,ticker,marketSource="auto"){
   if(isExcludedNonCrypto(symbol))return null;
+  const fetchKlines = (interval,limit) => {
+    const path = "/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit;
+    return marketSource === "bybit" ? bybitFallback(path) : getKlines(symbol,interval,limit);
+  };
   const [raw4h,raw1h,raw15m]=await Promise.all([
-    getKlines(symbol,"4h",250),
-    getKlines(symbol,"1h",150),
-    getKlines(symbol,"15m",120)
+    fetchKlines("4h",250),
+    fetchKlines("1h",150),
+    fetchKlines("15m",120)
   ]);
   const now=Date.now();
   const rows4=getClosedRows(raw4h,now), rows1=getClosedRows(raw1h,now), rows15=getClosedRows(raw15m,now);
@@ -230,8 +234,9 @@ async function sendTelegram(env, message) {
 
 async function scheduledScan(env) {
   if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE KV binding eksik; tekrar eden Telegram sinyallerini önlemek için gerekli.");
+  // Cron scanner also uses Bybit directly: 2 market requests + 3 per symbol.
   const [info, tickers] = await Promise.all([
-    binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
+    bybitFallback("/fapi/v1/exchangeInfo"), bybitFallback("/fapi/v1/ticker/24hr")
   ]);
   const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
@@ -244,7 +249,7 @@ async function scheduledScan(env) {
   let sent = 0, errors = [];
   for (let offset=0; offset<selected.length; offset+=5) {
     const batch = await Promise.all(selected.slice(offset,offset+5).map(async ticker => {
-      try { return await analyzeSignalSymbol(ticker.symbol, ticker); }
+      try { return await analyzeSignalSymbol(ticker.symbol, ticker, "bybit"); }
       catch (e) { errors.push(ticker.symbol + ": " + e.message); return null; }
     }));
     for (const signal of batch.filter(Boolean)) {
@@ -269,7 +274,7 @@ async function scheduledScan(env) {
       } catch (error) { errors.push(signal.symbol + " Telegram: " + error.message); }
     }
   }
-  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BATCH_15" };
+  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BYBIT_BATCH_10" };
 }
 
 async function analyzeSymbol(symbol) {
@@ -307,8 +312,10 @@ async function analyzeSymbol(symbol) {
 }
 
 async function runScanner(limit = 100) {
+  // Scanner uses Bybit as its single data source to avoid doubling
+  // external subrequests when Binance returns Cloudflare/WAF 403.
   const [info, tickers] = await Promise.all([
-    binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
+    bybitFallback("/fapi/v1/exchangeInfo"), bybitFallback("/fapi/v1/ticker/24hr")
   ]);
   const allowed = new Set(info.symbols
     .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol))
@@ -319,7 +326,7 @@ async function runScanner(limit = 100) {
   for (let i = 0; i < top.length; i += 5) {
     const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
       try {
-        const item = await analyzeSignalSymbol(ticker.symbol, ticker);
+        const item = await analyzeSignalSymbol(ticker.symbol, ticker, "bybit");
         if (!item) return { symbol:ticker.symbol, direction:"TAKİP", confirmed:false, entry:null, stop:null, tp1:null, tp2:null, reason:"Sinyal verisi yetersiz." };
         item.change24h = Number(ticker.priceChangePercent || 0);
         item.quoteVolume = Number(ticker.quoteVolume || 0);
