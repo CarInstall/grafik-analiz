@@ -179,7 +179,7 @@ async function scheduledScan(env) {
     binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
   ]);
   const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
-  const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,30);
+  const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
   let sent = 0, errors = [];
   for (let offset=0; offset<top.length; offset+=5) {
     const batch = await Promise.all(top.slice(offset,offset+5).map(async ticker => {
@@ -267,7 +267,7 @@ async function analyzeSymbol(symbol) {
   };
 }
 
-async function runScanner(limit = 15) {
+async function runScanner(limit = 100) {
   const [info, tickers] = await Promise.all([
     binance("/fapi/v1/exchangeInfo"), binance("/fapi/v1/ticker/24hr")
   ]);
@@ -420,8 +420,8 @@ export default {
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
-        const requested = Number(url.searchParams.get("limit") || 15);
-        const limit = Math.min(30, Math.max(1, Number.isFinite(requested) ? requested : 15));
+        const requested = Number(url.searchParams.get("limit") || 100);
+        const limit = Math.min(100, Math.max(1, Number.isFinite(requested) ? requested : 100));
         const results = await runScanner(limit);
         return json({ ok: true, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
