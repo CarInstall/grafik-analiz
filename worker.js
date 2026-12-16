@@ -256,6 +256,18 @@ async function markPaperTrades(env,prices) {
       state.balance+=t.realizedPnl; state.realizedPnl+=t.realizedPnl; updated++; continue;
     }
     const targets=[t.tp1,t.tp2,t.tp3];
+    const singleTarget=Math.abs(Number(t.tp1)-Number(t.tp2))<1e-10 && Math.abs(Number(t.tp2)-Number(t.tp3))<1e-10;
+    if(singleTarget) {
+      const hit=long?price>=Number(t.tp1):price<=Number(t.tp1);
+      if(hit) {
+        const portion=t.remainingQty;
+        const pnl=paperPnl(t.direction,t.entry,Number(t.tp1),portion);
+        t.realizedPnl+=pnl; t.remainingQty=0; t.tpHits=[1,2,3]; updated++;
+        t.status="OK"; t.closedAt=new Date().toISOString(); t.closePrice=Number(t.tp1);
+        state.balance+=t.realizedPnl; state.realizedPnl+=t.realizedPnl;
+      }
+      continue;
+    }
     const fractions=PAPER_CONFIG.tpFractions;
     for(let i=0;i<3;i++) {
       if(t.tpHits.includes(i+1)) continue;
