@@ -322,7 +322,12 @@ async function scheduledScan(env) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("Telegram Secret eksik: TELEGRAM_BOT_TOKEN ve TELEGRAM_CHAT_ID tanımlanmalı.");
   const [info,tickers]=await Promise.all([bybitFallback("/fapi/v1/exchangeInfo"),bybitFallback("/fapi/v1/ticker/24hr")]);
   const allowed=new Set(info.symbols.filter(s=>s.status==="TRADING"&&s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&!isExcludedNonCrypto(s.symbol)).map(s=>s.symbol));
-  const top=tickers.filter(t=>allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,30);
+  const universe=tickers.filter(t=>allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
+  const cursorKey="scanner:top100:cursor";
+  const cursor=Number(await env.SIGNAL_DEDUPE.get(cursorKey)||0)%3;
+  const offset=cursor*34;
+  const top=universe.slice(offset,offset+34);
+  await env.SIGNAL_DEDUPE.put(cursorKey,String((cursor+1)%3));
   let sentEarly=0,sentConfirmed=0,errors=[];
   const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
   for(let offset=0;offset<top.length;offset+=5){
@@ -366,7 +371,7 @@ async function scheduledScan(env) {
   }
   try{await markPaperTrades(env,Object.fromEntries(top.map(t=>[t.symbol,Number(t.lastPrice||0)])));}
   catch(e){errors.push("Sanal işlem fiyat güncelleme: "+e.message);}
-  return {scanned:top.length,universe:top.length,sentEarly,sentConfirmed,errors:errors.slice(0,10),planMode:"CRON_15M_TOP30_BYBIT"};
+  return {scanned:top.length,universe:top.length,sentEarly,sentConfirmed,errors:errors.slice(0,10),planMode:"CRON_15M_TOP100_ROTATING_34_BYBIT"};
 }
 async function analyzeSymbol(symbol) {
   const [k4, k1, k15] = await Promise.all([
@@ -402,7 +407,7 @@ async function analyzeSymbol(symbol) {
   };
 }
 
-async function runScanner(limit = 100, env = null) {
+async function runScanner(limit = 48, env = null, offset = 0) {
   // Scanner uses Bybit as its single data source to avoid doubling
   // external subrequests when Binance returns Cloudflare/WAF 403.
   const [info, tickers] = await Promise.all([
@@ -412,7 +417,7 @@ async function runScanner(limit = 100, env = null) {
     .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol))
     .map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol))
-    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(0, limit);
+    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(Math.max(0, offset), Math.max(0, offset) + Math.min(48, limit));
   const results = [];
   for (let i = 0; i < top.length; i += 5) {
     const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
@@ -589,10 +594,12 @@ export default {
         const snapshot=await paperSnapshot(env); return json({ok:true,trades:snapshot.trades});
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
-        const requested = Number(url.searchParams.get("limit") || 10);
-        const limit = Math.min(10, Math.max(1, Number.isFinite(requested) ? requested : 10));
-        const results = await runScanner(limit,env);
-        return json({ ok: true, planMode:"FREE_SAFE_MAX_10", count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
+        const requested = Number(url.searchParams.get("limit") || 48);
+        const offset = Number(url.searchParams.get("offset") || 0);
+        const limit = Math.min(48, Math.max(1, Number.isFinite(requested) ? requested : 48));
+        const safeOffset = Math.min(96, Math.max(0, Number.isFinite(offset) ? offset : 0));
+        const results = await runScanner(limit,env,safeOffset);
+        return json({ ok: true, planMode:"FREE_SAFE_TOP100_IN_48_SYMBOL_CHUNKS", offset:safeOffset, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
