@@ -23,6 +23,7 @@ async function bybitFallback(path) {
   // Türkiye ve global erişim için resmi Bybit API alan adlarını sırayla dene.
   const hosts = ["https://api.bybit.tr", "https://api.bytick.com", "https://api.bybit.com"];
   let pathname = "";
+  /** @type {Record<string, string>} */
   let params = {};
   let label = "Bybit API";
 
