@@ -547,7 +547,13 @@ export default {
         await sendTelegram(env, "✅ Telegram bağlantı testi başarılı.\\nWorker: chart-pattern-ai-api\\nZaman: " + new Date().toISOString());
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
-      if (url.pathname === "/paper/status" && request.method === "GET") {\n        return json(await paperSnapshot(env));\n      }\n      if (url.pathname === "/paper/trades" && request.method === "GET") {\n        const snapshot=await paperSnapshot(env); return json({ok:true,trades:snapshot.trades});\n      }\n      if (url.pathname === "/scanner" && request.method === "GET") {
+      if (url.pathname === "/paper/status" && request.method === "GET") {
+        return json(await paperSnapshot(env));
+      }
+      if (url.pathname === "/paper/trades" && request.method === "GET") {
+        const snapshot=await paperSnapshot(env); return json({ok:true,trades:snapshot.trades});
+      }
+      if (url.pathname === "/scanner" && request.method === "GET") {
         const requested = Number(url.searchParams.get("limit") || 10);
         const limit = Math.min(10, Math.max(1, Number.isFinite(requested) ? requested : 10));
         const results = await runScanner(limit,env);
