@@ -100,7 +100,7 @@ async function okxFallback(path) {
     return (data.data||[]).slice().reverse().map(r=>{const t=Number(r[0]);return [t,r[1],r[2],r[3],r[4],r[5],t+ms-1,r[7]||r[6]||"0","0","0","0","0"];});
   }
   if(path==="/fapi/v1/exchangeInfo")return {symbols:(data.data||[]).filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>({symbol:x.instId.replace("-USDT-SWAP","")+"USDT",status:"TRADING",contractType:"PERPETUAL",quoteAsset:"USDT"}))};
-  return (data.data||[]).filter(x=>x.instId.endsWith("-USDT-SWAP")).map(x=>{const last=Number(x.last||0),open=Number(x.open24h||0);return {symbol:x.instId.replace("-USDT-SWAP","")+"USDT",quoteVolume:x.volCcy24h||"0",lastPrice:x.last||"0",priceChangePercent:open>0?((last/open-1)*100).toString():"0"};});
+  return (data.data||[]).filter(x=>x.instId.endsWith("-USDT-SWAP")).map(x=>{const last=Number(x.last||0),open=Number(x.open24h||0);return {symbol:x.instId.replace("-USDT-SWAP","")+"USDT",quoteVolume:(Number(x.volCcy24h||0)*last).toString(),lastPrice:x.last||"0",priceChangePercent:open>0?((last/open-1)*100).toString():"0"};});
 }
 async function getMarketData(path){
   const errors=[];
@@ -627,7 +627,7 @@ export default {
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
-        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance Futures).", candles });
+        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance → Bybit → OKX yedekli).", candles });
       }
       if (url.pathname === "/klines" && request.method === "GET") {
         const symbol = (url.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
