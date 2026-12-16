@@ -428,8 +428,30 @@ async function runScanner(limit = 100, env = null) {
     }));
     results.push(...batch);
   }
+  let openedCount=0,telegramSent=0,telegramErrors=[];
   if(env?.SIGNAL_DEDUPE){
-    for(const signal of results.filter(x=>x?.confirmed&&["LONG","SHORT"].includes(x.direction))){try{await openPaperSignal(env,signal);}catch(error){console.error("Paper open failed:",signal.symbol,error);}}
+    for(const signal of results.filter(x=>x?.confirmed&&["LONG","SHORT"].includes(x.direction))){
+      try{
+        const opened=await openPaperSignal(env,signal);
+        if(opened?.opened){
+          openedCount++;
+          if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID){
+            const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
+            const icon=signal.direction==="LONG"?"🟢":"🔴";
+            const message=icon+" "+signal.symbol+" · TEYİTLİ "+signal.direction+
+              "\\n📍 Sanal giriş: "+fmt(signal.entry)+
+              "\\n🛑 Stop: "+fmt(signal.stop)+
+              "\\n🎯 Hedef: "+fmt(signal.tp1)+
+              "\\n📊 Kaynak: Web sitesi ŞİMDİ TARA"+
+              "\\n🤖 15M UT Bot — sanal işlem açıldı.";
+            try{await sendTelegram(env,message);telegramSent++;}
+            catch(error){telegramErrors.push(signal.symbol+": "+error.message);console.error("Scanner Telegram failed:",signal.symbol,error);}
+          } else {
+            telegramErrors.push("Telegram Secret eksik.");
+          }
+        }
+      }catch(error){console.error("Paper open failed:",signal.symbol,error);}
+    }
     try{await markPaperTrades(env,Object.fromEntries(top.map(t=>[t.symbol,Number(t.lastPrice||0)])));}catch(error){console.error("Paper mark failed:",error);}
   }
   return results.sort((a, b) => {
