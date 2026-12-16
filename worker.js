@@ -152,26 +152,40 @@ function findSwings(bars, left=2, right=2) {
   return {highs,lows};
 }
 
-async function analyzeSignalSymbol(symbol,ticker,marketSource="auto"){
+async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   if(isExcludedNonCrypto(symbol))return null;
   const path="/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval=15m&limit=120";
+  // Web scanner and Cron use the same Bybit feed and identical UT Bot calculation.
   const raw=marketSource==="bybit"?await bybitFallback(path):await getKlines(symbol,"15m",120);
-  const rows=getClosedRows(raw,Date.now());
-  if(rows.length<20)return {symbol,direction:"TAKİP",confirmed:false,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Yeterli kapanmış 15M mum yok.",strategy:"15M UT Bot Alert"};
-  const bars=toBars(rows),last=bars.at(-1),ut=calcUtBotSignal(bars,3,10),closes=bars.map(b=>b.close);
-  const currentRsi=calcRsiWilder(closes,14),prior=bars.slice(-21,-1);
-  const avgVol=prior.reduce((sum,b)=>sum+b.volume,0)/Math.max(1,prior.length),volumeRatio=avgVol>0?last.volume/avgVol:0;
+  const now=Date.now();
+  const closedRows=getClosedRows(raw,now);
+  const liveRows=raw.filter(row=>Number(row[6])>=now);
+  if(closedRows.length<20)return {symbol,direction:"TAKİP",confirmed:false,earlyDirection:"",earlyEntry:null,earlyStop:null,earlyTp:null,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Yeterli kapanmış 15M mum yok.",strategy:"15M UT Bot Alert (ATR 10, Key 3)"};
+  const bars=toBars(closedRows),last=bars.at(-1),ut=calcUtBotSignal(bars,3,10);
+  const closes=bars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14),prior=bars.slice(-21,-1);
+  const avgVol=prior.reduce((sum,b)=>sum+b.volume,0)/Math.max(1,prior.length);
+  const volumeRatio=avgVol>0?last.volume/avgVol:0;
   const direction=ut.signal==="BUY"?"LONG":ut.signal==="SELL"?"SHORT":"TAKİP";
-  const entry=direction==="TAKİP"?null:last.close,stop=direction==="TAKİP"?null:Number(ut.stop);
-  const risk=entry!==null&&Number.isFinite(stop)?Math.abs(entry-stop):null;
-  const validRisk=risk!==null&&risk>entry*0.001&&risk<entry*0.04&&((direction==="LONG"&&stop<entry)||(direction==="SHORT"&&stop>entry));
-  const finalDirection=direction!=="TAKİP"&&validRisk?direction:"TAKİP";
-  const finalEntry=finalDirection==="TAKİP"?null:entry,finalStop=finalDirection==="TAKİP"?null:stop,finalRisk=finalDirection==="TAKİP"?null:risk;
-  const target=r=>finalDirection==="LONG"?finalEntry+finalRisk*r:finalDirection==="SHORT"?finalEntry-finalRisk*r:null;
-  const tp1=target(1),tp2=target(1.5),tp3=target(2.5);
-  const score=finalDirection==="TAKİP"?0:Math.min(100,80+(volumeRatio>=1.2?10:0)+(currentRsi>=55&&finalDirection==="LONG"||currentRsi<=45&&finalDirection==="SHORT"?10:0));
-  const reason=finalDirection==="LONG"?"15M UT Bot BUY: kapanmış mum trailing stop üzerine geçti.":finalDirection==="SHORT"?"15M UT Bot SELL: kapanmış mum trailing stop altına geçti.":direction!=="TAKİP"?"UT Bot sinyali oluştu ancak ATR stop mesafesi risk filtresini geçmedi.":"Son kapanmış 15M mumda yeni UT Bot kesişimi yok.";
-  return {symbol,direction:finalDirection,entry:finalEntry,stop:finalStop,tp1,tp2,tp3,riskReward:finalDirection==="TAKİP"?"—":"1:2.5 (TP3)",candleTime:last.time,price:last.close,score,longScore:finalDirection==="LONG"?score:0,shortScore:finalDirection==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed:finalDirection!=="TAKİP",trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+  const confirmed=direction!=="TAKİP";
+  const entry=confirmed?last.close:null;
+  const stop=confirmed?(direction==="LONG"?entry*0.98:entry*1.02):null;
+  const target=confirmed?(direction==="LONG"?entry*1.025:entry*0.975):null;
+  const liveRow=liveRows.length?liveRows[liveRows.length-1]:null;
+  let earlyDirection="",earlyEntry=null,earlyStop=null,earlyTp=null,earlyCandleTime=null;
+  if(liveRow){
+    const liveBars=bars.concat(toBars([liveRow]));
+    const liveUt=calcUtBotSignal(liveBars,3,10);
+    earlyDirection=liveUt.signal==="BUY"?"LONG":liveUt.signal==="SELL"?"SHORT":"";
+    if(earlyDirection){
+      earlyEntry=Number(liveRow[4]);
+      earlyStop=earlyDirection==="LONG"?earlyEntry*0.98:earlyEntry*1.02;
+      earlyTp=earlyDirection==="LONG"?earlyEntry*1.025:earlyEntry*0.975;
+      earlyCandleTime=Math.floor(Number(liveRow[0])/1000);
+    }
+  }
+  const score=confirmed?Math.min(100,80+(volumeRatio>=1.2?10:0)+(currentRsi>=55&&direction==="LONG"||currentRsi<=45&&direction==="SHORT"?10:0)):0;
+  const reason=direction==="LONG"?"15M UT Bot BUY: kapanmış mum teyidi.":direction==="SHORT"?"15M UT Bot SELL: kapanmış mum teyidi.":"Son kapanmış 15M mumda yeni UT Bot kesişimi yok.";
+  return {symbol,direction,entry,stop,tp1:target,tp2:target,tp3:target,riskReward:confirmed?"1:1.25 (risk %2 / hedef %2.5)":"—",candleTime:last.time,price:last.close,score,longScore:direction==="LONG"?score:0,shortScore:direction==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed,earlyDirection,earlyEntry,earlyStop,earlyTp,earlyCandleTime,trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
 }
 async function sendTelegram(env, message) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID Secret eksik.");
@@ -269,52 +283,56 @@ async function paperSnapshot(env) {
 }
 
 async function scheduledScan(env) {
-  if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE KV binding eksik; tekrar eden Telegram sinyallerini önlemek için gerekli.");
-  // Cron scanner also uses Bybit directly: 2 market requests + 3 per symbol.
-  const [info, tickers] = await Promise.all([
-    bybitFallback("/fapi/v1/exchangeInfo"), bybitFallback("/fapi/v1/ticker/24hr")
-  ]);
-  const allowed = new Set(info.symbols.filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol)).map(s => s.symbol));
-  const top = tickers.filter(t => allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
-  // Free plan: 50 external subrequests per invocation. 15 parite x 3 timeframe + 2 piyasa isteği = 47.
-  const batchSize = 45;
-  const cursorKey = "scanner:top100:cursor";
-  const cursor = Number(await env.SIGNAL_DEDUPE.get(cursorKey) || 0) % Math.max(1,top.length);
-  const selected = Array.from({length:Math.min(batchSize,top.length)},(_,i)=>top[(cursor+i)%top.length]);
-  await env.SIGNAL_DEDUPE.put(cursorKey,String((cursor+selected.length)%Math.max(1,top.length)));
-  let sent = 0, errors = [];
-  for (let offset=0; offset<selected.length; offset+=5) {
-    const batch = await Promise.all(selected.slice(offset,offset+5).map(async ticker => {
-      try { return await analyzeSignalSymbol(ticker.symbol, ticker, "bybit"); }
-      catch (e) { errors.push(ticker.symbol + ": " + e.message); return null; }
+  if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE KV binding eksik; zamanlanmış tarama ve tekrar engelleme için gerekli.");
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("Telegram Secret eksik: TELEGRAM_BOT_TOKEN ve TELEGRAM_CHAT_ID tanımlanmalı.");
+  const [info,tickers]=await Promise.all([bybitFallback("/fapi/v1/exchangeInfo"),bybitFallback("/fapi/v1/ticker/24hr")]);
+  const allowed=new Set(info.symbols.filter(s=>s.status==="TRADING"&&s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&!isExcludedNonCrypto(s.symbol)).map(s=>s.symbol));
+  const top=tickers.filter(t=>allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,30);
+  let sentEarly=0,sentConfirmed=0,errors=[];
+  const fmt=n=>Number(n).toLocaleString("en-US",{maximumFractionDigits:8});
+  for(let offset=0;offset<top.length;offset+=5){
+    const batch=await Promise.all(top.slice(offset,offset+5).map(async ticker=>{
+      try{return await analyzeSignalSymbol(ticker.symbol,ticker,"bybit");}
+      catch(e){errors.push(ticker.symbol+": "+e.message);return null;}
     }));
-    for (const signal of batch.filter(Boolean)) {
-      const fmt = n => Number(n).toLocaleString("en-US", { maximumFractionDigits: 8 });
-      if (!signal.confirmed || !["LONG","SHORT"].includes(signal.direction) ||
-          ![signal.entry,signal.stop,signal.tp1,signal.tp2,signal.tp3].every(v => Number.isFinite(Number(v))) ||
-          !signal.candleTime) continue;
-      const key = "signal:" + signal.symbol + ":" + signal.candleTime;
-      if (await env.SIGNAL_DEDUPE.get(key)) continue;
-      const msg = (signal.direction === "LONG" ? "🟢 " : "🔴 ") + signal.symbol + " · TEYİTLİ " + signal.direction +
-        "\n📍 Giriş: " + fmt(signal.entry) +
-        "\n🛑 Stop: " + fmt(signal.stop) +
-        "\n🎯 TP1: " + fmt(signal.tp1) + " · TP2: " + fmt(signal.tp2) + " · TP3: " + fmt(signal.tp3) +
-        "\n📊 Hacim oranı: " + signal.volumeRatio + " · Puan: " + signal.score + "/100" +
-        "\n🧭 4H: " + signal.trend4h + " · 1H: " + signal.structure1h +
-        "\n⏱ 15M kapanış: " + new Date(signal.candleTime * 1000).toISOString() +
-        "\nTradingView UT Bot Alert (ATR 10, Key 3) — kapanmış 15M mum teyidi. Otomatik emir gönderilmez.";
-      try {
-        await openPaperSignal(env,signal);
-        await sendTelegram(env, msg);
-        await env.SIGNAL_DEDUPE.put(key, "sent", { expirationTtl: 1209600 });
-        sent++;
-      } catch (error) { errors.push(signal.symbol + " Telegram: " + error.message); }
+    for(const signal of batch.filter(Boolean)){
+      if(signal.earlyDirection&&signal.earlyCandleTime){
+        const earlyKey="early:"+signal.symbol+":"+signal.earlyCandleTime;
+        if(!(await env.SIGNAL_DEDUPE.get(earlyKey))){
+          const icon=signal.earlyDirection==="LONG"?"🟢":"🔴";
+          const msg=icon+" "+signal.symbol+" · ERKEN "+signal.earlyDirection+
+            "\n📍 Anlık giriş: "+fmt(signal.earlyEntry)+
+            "\n🛑 Stop: "+fmt(signal.earlyStop)+
+            "\n🎯 Hedef: "+fmt(signal.earlyTp)+
+            "\n⏱ 15M mum kapanmadan oluşan geçici UT Bot sinyali. Teyit değildir; sanal işlem açılmaz.";
+          try{await sendTelegram(env,msg);await env.SIGNAL_DEDUPE.put(earlyKey,"sent",{expirationTtl:172800});sentEarly++;}
+          catch(e){errors.push(signal.symbol+" erken Telegram: "+e.message);}
+        }
+      }
+      if(signal.confirmed&&["LONG","SHORT"].includes(signal.direction)&&[signal.entry,signal.stop,signal.tp1,signal.tp2,signal.tp3].every(v=>Number.isFinite(Number(v)))&&signal.candleTime){
+        const key="signal:"+signal.symbol+":"+signal.candleTime;
+        if(await env.SIGNAL_DEDUPE.get(key))continue;
+        const icon=signal.direction==="LONG"?"🟢":"🔴";
+        const msg=icon+" "+signal.symbol+" · TEYİTLİ "+signal.direction+
+          "\n📍 Giriş: "+fmt(signal.entry)+
+          "\n🛑 Stop: "+fmt(signal.stop)+
+          "\n🎯 TP1 / TP2 / TP3: "+fmt(signal.tp1)+
+          "\n📊 Hacim oranı: "+signal.volumeRatio+" · Puan: "+signal.score+"/100"+
+          "\n⏱ 15M kapanış: "+new Date(signal.candleTime*1000).toISOString()+
+          "\nTradingView UT Bot Alert (ATR 10, Key 3) — kapanmış mum teyidi.";
+        try{
+          await openPaperSignal(env,signal);
+          await sendTelegram(env,msg);
+          await env.SIGNAL_DEDUPE.put(key,"sent",{expirationTtl:1209600});
+          sentConfirmed++;
+        }catch(e){errors.push(signal.symbol+" teyitli Telegram/sanal işlem: "+e.message);}
+      }
     }
   }
-  try { await markPaperTrades(env,Object.fromEntries(tickers.map(t=>[t.symbol,Number(t.lastPrice||0)]))); } catch(e) { errors.push("paper mark: "+e.message); }
-  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BYBIT_BATCH_10" };
+  try{await markPaperTrades(env,Object.fromEntries(top.map(t=>[t.symbol,Number(t.lastPrice||0)])));}
+  catch(e){errors.push("Sanal işlem fiyat güncelleme: "+e.message);}
+  return {scanned:top.length,universe:top.length,sentEarly,sentConfirmed,errors:errors.slice(0,10),planMode:"CRON_15M_TOP30_BYBIT"};
 }
-
 async function analyzeSymbol(symbol) {
   const [k4, k1, k15] = await Promise.all([
     getKlines(symbol, "4h", 100), getKlines(symbol, "1h", 100), getKlines(symbol, "15m", 100)
