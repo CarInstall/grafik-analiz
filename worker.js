@@ -51,7 +51,7 @@ async function bybitFallback(path) {
     const response = await fetch(url.toString(), { headers:{ "Accept":"application/json" }, signal:AbortSignal.timeout(12000) });
     const data = await readApiJson(response, "Bybit ticker API");
     if (!response.ok || data.retCode !== 0) throw new Error("Bybit ticker HTTP " + response.status + ": " + (data.retMsg || "API hatası"));
-    return (data.result.list || []).map(x => ({ symbol:x.symbol, quoteVolume:x.turnover24h || "0", priceChangePercent:(Number(x.price24hPcnt || 0)*100).toString() }));
+    return (data.result.list || []).map(x => ({ symbol:x.symbol, quoteVolume:x.turnover24h || "0", lastPrice:x.lastPrice || "0", priceChangePercent:(Number(x.price24hPcnt || 0)*100).toString() }));
   }
   throw new Error("Bu Binance isteği için Bybit yedek dönüşümü tanımlı değil: " + path);
 }
@@ -232,6 +232,88 @@ async function sendTelegram(env, message) {
   return result;
 }
 
+
+const PAPER_KEY = "paper:ledger:v1";
+const PAPER_CONFIG = { initialBalance:10000, leverage:10, riskPct:0.01, maxOpenRiskPct:0.05, tpFractions:[0.4,0.3,0.3] };
+
+async function loadPaper(env) {
+  if (!env.SIGNAL_DEDUPE) throw new Error("Sanal işlem defteri için SIGNAL_DEDUPE KV binding gerekli.");
+  let state = await env.SIGNAL_DEDUPE.get(PAPER_KEY, "json");
+  if (!state || typeof state !== "object") {
+    state = { config:PAPER_CONFIG, balance:PAPER_CONFIG.initialBalance, realizedPnl:0, trades:[], createdAt:new Date().toISOString() };
+    await env.SIGNAL_DEDUPE.put(PAPER_KEY, JSON.stringify(state));
+  }
+  return state;
+}
+async function savePaper(env,state) {
+  await env.SIGNAL_DEDUPE.put(PAPER_KEY, JSON.stringify(state));
+}
+function paperPnl(direction,entry,exit,qty) {
+  return (direction === "LONG" ? exit-entry : entry-exit) * qty;
+}
+async function openPaperSignal(env,signal) {
+  if (!env.SIGNAL_DEDUPE || !signal?.confirmed || !["LONG","SHORT"].includes(signal.direction)) return {opened:false,reason:"no-signal"};
+  const state=await loadPaper(env);
+  const key=signal.symbol+":"+signal.candleTime;
+  if (state.trades.some(t=>t.signalKey===key) || state.trades.some(t=>t.symbol===signal.symbol&&t.status==="OPEN")) return {opened:false,reason:"duplicate-or-open"};
+  const entry=Number(signal.entry), stop=Number(signal.stop), tp1=Number(signal.tp1), tp2=Number(signal.tp2), tp3=Number(signal.tp3);
+  if (![entry,stop,tp1,tp2,tp3].every(Number.isFinite) || entry<=0 || stop<=0) return {opened:false,reason:"invalid-levels"};
+  const distance=Math.abs(entry-stop), fraction=distance/entry;
+  if (fraction<=0 || fraction>0.04) return {opened:false,reason:"invalid-stop-distance"};
+  const equity=state.balance+state.trades.reduce((sum,t)=>sum+(t.status==="OPEN"?Number(t.realizedPnl||0):0),0);
+  const riskAmount=equity*PAPER_CONFIG.riskPct;
+  const openRisk=state.trades.filter(t=>t.status==="OPEN").reduce((sum,t)=>sum+Number(t.riskAmount||0)-Number(t.realizedRiskCredit||0),0);
+  if (openRisk+riskAmount>equity*PAPER_CONFIG.maxOpenRiskPct) return {opened:false,reason:"open-risk-cap"};
+  const qty=riskAmount/distance;
+  const notional=qty*entry;
+  const margin=notional/PAPER_CONFIG.leverage;
+  if (margin>equity) return {opened:false,reason:"margin-cap"};
+  const trade={id:key,signalKey:key,symbol:signal.symbol,direction:signal.direction,entry,stop,tp1,tp2,tp3,qty,remainingQty:qty,notional,margin,leverage:PAPER_CONFIG.leverage,riskAmount,realizedPnl:0,realizedRiskCredit:0,tpHits:[],status:"OPEN",openedAt:new Date().toISOString(),signalTime:signal.candleTime,lastPrice:entry};
+  state.trades.unshift(trade);
+  await savePaper(env,state);
+  return {opened:true,trade};
+}
+async function markPaperTrades(env,prices) {
+  if (!env.SIGNAL_DEDUPE) return {updated:0};
+  const state=await loadPaper(env); let updated=0;
+  for (const t of state.trades.filter(x=>x.status==="OPEN")) {
+    const price=Number(prices[t.symbol]);
+    if (!Number.isFinite(price)||price<=0) continue;
+    t.lastPrice=price; t.updatedAt=new Date().toISOString();
+    const long=t.direction==="LONG";
+    const stopHit=long?price<=t.stop:price>=t.stop;
+    if (stopHit) {
+      const pnl=paperPnl(t.direction,t.entry,t.stop,t.remainingQty);
+      t.realizedPnl+=pnl; t.remainingQty=0; t.status="STOP"; t.closedAt=new Date().toISOString(); t.closePrice=t.stop;
+      state.balance+=t.realizedPnl; state.realizedPnl+=t.realizedPnl; updated++; continue;
+    }
+    const targets=[t.tp1,t.tp2,t.tp3];
+    const fractions=PAPER_CONFIG.tpFractions;
+    for(let i=0;i<3;i++) {
+      if(t.tpHits.includes(i+1)) continue;
+      const hit=long?price>=targets[i]:price<=targets[i];
+      if(!hit) break;
+      const portion=Math.min(t.qty*fractions[i],t.remainingQty);
+      const pnl=paperPnl(t.direction,t.entry,targets[i],portion);
+      t.realizedPnl+=pnl; t.remainingQty-=portion; t.tpHits.push(i+1); updated++;
+    }
+    if(t.remainingQty<=t.qty*0.000001) {
+      t.remainingQty=0; t.status="OK"; t.closedAt=new Date().toISOString(); t.closePrice=t.tp3;
+      state.balance+=t.realizedPnl; state.realizedPnl+=t.realizedPnl;
+    }
+  }
+  if(updated) await savePaper(env,state);
+  return {updated};
+}
+async function paperSnapshot(env) {
+  const state=await loadPaper(env);
+  const open=state.trades.filter(t=>t.status==="OPEN");
+  const closed=state.trades.filter(t=>t.status!=="OPEN");
+  const unrealized=open.reduce((sum,t)=>sum+paperPnl(t.direction,t.entry,Number(t.lastPrice||t.entry),t.remainingQty),0);
+  const wins=closed.filter(t=>t.realizedPnl>0).length;
+  return {ok:true,config:state.config,balance:Number(state.balance.toFixed(4)),realizedPnl:Number(state.realizedPnl.toFixed(4)),unrealizedPnl:Number(unrealized.toFixed(4)),equity:Number((state.balance+unrealized).toFixed(4)),openCount:open.length,closedCount:closed.length,winRate:closed.length?Number((wins/closed.length*100).toFixed(2)):0,trades:state.trades.slice(0,200)};
+}
+
 async function scheduledScan(env) {
   if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE KV binding eksik; tekrar eden Telegram sinyallerini önlemek için gerekli.");
   // Cron scanner also uses Bybit directly: 2 market requests + 3 per symbol.
@@ -274,7 +356,7 @@ async function scheduledScan(env) {
       } catch (error) { errors.push(signal.symbol + " Telegram: " + error.message); }
     }
   }
-  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BYBIT_BATCH_10" };
+  try { await markPaperTrades(env,Object.fromEntries(tickers.map(t=>[t.symbol,Number(t.lastPrice||0)]))); } catch(e) { errors.push("paper mark: "+e.message); }\n  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BYBIT_BATCH_10" };
 }
 
 async function analyzeSymbol(symbol) {
@@ -311,7 +393,7 @@ async function analyzeSymbol(symbol) {
   };
 }
 
-async function runScanner(limit = 100) {
+async function runScanner(limit = 100, env = null) {
   // Scanner uses Bybit as its single data source to avoid doubling
   // external subrequests when Binance returns Cloudflare/WAF 403.
   const [info, tickers] = await Promise.all([
@@ -465,10 +547,10 @@ export default {
         await sendTelegram(env, "✅ Telegram bağlantı testi başarılı.\\nWorker: chart-pattern-ai-api\\nZaman: " + new Date().toISOString());
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
-      if (url.pathname === "/scanner" && request.method === "GET") {
+      if (url.pathname === "/paper/status" && request.method === "GET") {\n        return json(await paperSnapshot(env));\n      }\n      if (url.pathname === "/paper/trades" && request.method === "GET") {\n        const snapshot=await paperSnapshot(env); return json({ok:true,trades:snapshot.trades});\n      }\n      if (url.pathname === "/scanner" && request.method === "GET") {
         const requested = Number(url.searchParams.get("limit") || 10);
         const limit = Math.min(10, Math.max(1, Number.isFinite(requested) ? requested : 10));
-        const results = await runScanner(limit);
+        const results = await runScanner(limit,env);
         return json({ ok: true, planMode:"FREE_SAFE_MAX_10", count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
