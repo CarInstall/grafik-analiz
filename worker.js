@@ -356,7 +356,8 @@ async function scheduledScan(env) {
       } catch (error) { errors.push(signal.symbol + " Telegram: " + error.message); }
     }
   }
-  try { await markPaperTrades(env,Object.fromEntries(tickers.map(t=>[t.symbol,Number(t.lastPrice||0)]))); } catch(e) { errors.push("paper mark: "+e.message); }\n  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BYBIT_BATCH_10" };
+  try { await markPaperTrades(env,Object.fromEntries(tickers.map(t=>[t.symbol,Number(t.lastPrice||0)]))); } catch(e) { errors.push("paper mark: "+e.message); }
+  return { scanned: selected.length, universe: top.length, cursor, nextCursor: (cursor+selected.length)%Math.max(1,top.length), sent, errors: errors.slice(0,10), planMode:"FREE_SAFE_BYBIT_BATCH_10" };
 }
 
 async function analyzeSymbol(symbol) {
