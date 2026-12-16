@@ -79,6 +79,37 @@ async function bybitFallback(path) {
   throw new Error(label + " tüm resmi adreslerde başarısız oldu. Son hata: " + (lastError?.message || String(lastError)));
 }
 
+
+async function okxFallback(path) {
+  let endpoint="", interval="";
+  if(path.startsWith("/fapi/v1/klines")){
+    const p=new URLSearchParams(path.split("?")[1]||"");
+    const symbol=(p.get("symbol")||"").toUpperCase(); interval=p.get("interval")||"";
+    const bars={"1m":"1m","3m":"3m","5m":"5m","15m":"15m","30m":"30m","1h":"1H","2h":"2H","4h":"4H","6h":"6H","8h":"8H","12h":"12H","1d":"1D","1w":"1W","1M":"1M"};
+    const base=symbol.endsWith("USDT")?symbol.slice(0,-4):"";
+    if(!bars[interval]||!base)throw new Error("OKX mum isteği için sembol/zaman dilimi geçersiz.");
+    endpoint="https://www.okx.com/api/v5/market/candles?"+new URLSearchParams({instId:base+"-USDT-SWAP",bar:bars[interval],limit:p.get("limit")||"100"});
+  } else if(path==="/fapi/v1/exchangeInfo") endpoint="https://www.okx.com/api/v5/public/instruments?instType=SWAP";
+  else if(path==="/fapi/v1/ticker/24hr") endpoint="https://www.okx.com/api/v5/market/tickers?instType=SWAP";
+  else throw new Error("OKX için desteklenmeyen istek: "+path);
+  const response=await fetch(endpoint,{headers:{"Accept":"application/json"},signal:AbortSignal.timeout(12000)});
+  const data=await readApiJson(response,"OKX API");
+  if(!response.ok||data.code!=="0")throw new Error("OKX HTTP "+response.status+": "+(data.msg||"API hatası"));
+  if(path.startsWith("/fapi/v1/klines")){
+    const ms=({"1m":60000,"3m":180000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":7200000,"4h":14400000,"6h":21600000,"8h":28800000,"12h":43200000,"1d":86400000,"1w":604800000,"1M":2592000000})[interval];
+    return (data.data||[]).slice().reverse().map(r=>{const t=Number(r[0]);return [t,r[1],r[2],r[3],r[4],r[5],t+ms-1,r[7]||r[6]||"0","0","0","0","0"];});
+  }
+  if(path==="/fapi/v1/exchangeInfo")return {symbols:(data.data||[]).filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>({symbol:x.instId.replace("-USDT-SWAP","")+"USDT",status:"TRADING",contractType:"PERPETUAL",quoteAsset:"USDT"}))};
+  return (data.data||[]).filter(x=>x.instId.endsWith("-USDT-SWAP")).map(x=>{const last=Number(x.last||0),open=Number(x.open24h||0);return {symbol:x.instId.replace("-USDT-SWAP","")+"USDT",quoteVolume:x.volCcy24h||"0",lastPrice:x.last||"0",priceChangePercent:open>0?((last/open-1)*100).toString():"0"};});
+}
+async function getMarketData(path){
+  const errors=[];
+  for(const [name,fn] of [["Binance",()=>binance(path)],["Bybit",()=>bybitFallback(path)],["OKX",()=>okxFallback(path)]]){
+    try{return await fn();}catch(e){errors.push(name+": "+(e?.message||String(e)));}
+  }
+  throw new Error("Üç piyasa sağlayıcısı da başarısız. "+errors.join(" | "));
+}
+
 async function binance(path) {
   const url = new URL("https://fapi.binance.com" + path);
   let primaryError = null;
@@ -95,13 +126,7 @@ async function binance(path) {
   } catch (error) {
     primaryError = error;
   }
-  // Cloudflare Worker çıkış IP'si Binance WAF tarafından 403 alırsa
-  // aynı sembol ve zaman dilimi için Bybit USDT perpetual verisine geç.
-  try {
-    return await bybitFallback(path);
-  } catch (fallbackError) {
-    throw new Error("Binance erişemedi: " + primaryError.message + " | Bybit yedeği de başarısız: " + fallbackError.message);
-  }
+  throw new Error("Binance Futures erişemedi: " + primaryError.message);
 }
 
 function ema(values, period) {
@@ -125,7 +150,7 @@ function rsi(values, period = 14) {
 }
 
 async function getKlines(symbol, interval, limit = 100) {
-  return binance("/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit);
+  return getMarketData("/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit);
 }
 
 
@@ -179,7 +204,7 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   if(isExcludedNonCrypto(symbol))return null;
   const path="/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval=15m&limit=120";
   // Web scanner and Cron use the same Bybit feed and identical UT Bot calculation.
-  const raw=marketSource==="bybit"?await bybitFallback(path):await getKlines(symbol,"15m",120);
+  const raw=await getKlines(symbol,"15m",120);
   const now=Date.now();
   const closedRows=getClosedRows(raw,now);
   const liveRows=raw.filter(row=>Number(row[6])>=now);
@@ -320,7 +345,7 @@ async function paperSnapshot(env) {
 async function scheduledScan(env) {
   if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE KV binding eksik; zamanlanmış tarama ve tekrar engelleme için gerekli.");
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("Telegram Secret eksik: TELEGRAM_BOT_TOKEN ve TELEGRAM_CHAT_ID tanımlanmalı.");
-  const [info,tickers]=await Promise.all([bybitFallback("/fapi/v1/exchangeInfo"),bybitFallback("/fapi/v1/ticker/24hr")]);
+  const [info,tickers]=await Promise.all([getMarketData("/fapi/v1/exchangeInfo"),getMarketData("/fapi/v1/ticker/24hr")]);
   const allowed=new Set(info.symbols.filter(s=>s.status==="TRADING"&&s.contractType==="PERPETUAL"&&s.quoteAsset==="USDT"&&!isExcludedNonCrypto(s.symbol)).map(s=>s.symbol));
   const universe=tickers.filter(t=>allowed.has(t.symbol)).sort((a,b)=>Number(b.quoteVolume)-Number(a.quoteVolume)).slice(0,100);
   const cursorKey="scanner:top100:cursor";
@@ -371,7 +396,7 @@ async function scheduledScan(env) {
   }
   try{await markPaperTrades(env,Object.fromEntries(top.map(t=>[t.symbol,Number(t.lastPrice||0)])));}
   catch(e){errors.push("Sanal işlem fiyat güncelleme: "+e.message);}
-  return {scanned:top.length,universe:top.length,sentEarly,sentConfirmed,errors:errors.slice(0,10),planMode:"CRON_15M_TOP100_ROTATING_34_BYBIT"};
+  return {scanned:top.length,universe:top.length,sentEarly,sentConfirmed,errors:errors.slice(0,10),planMode:"CRON_15M_TOP100_ROTATING_34_BINANCE_BYBIT_OKX"};
 }
 async function analyzeSymbol(symbol) {
   const [k4, k1, k15] = await Promise.all([
@@ -408,10 +433,9 @@ async function analyzeSymbol(symbol) {
 }
 
 async function runScanner(limit = 48, env = null, offset = 0) {
-  // Scanner uses Bybit as its single data source to avoid doubling
-  // external subrequests when Binance returns Cloudflare/WAF 403.
+  // Scanner uses Binance first, then Bybit and OKX as automatic fallbacks.
   const [info, tickers] = await Promise.all([
-    bybitFallback("/fapi/v1/exchangeInfo"), bybitFallback("/fapi/v1/ticker/24hr")
+    getMarketData("/fapi/v1/exchangeInfo"), getMarketData("/fapi/v1/ticker/24hr")
   ]);
   const allowed = new Set(info.symbols
     .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol))
@@ -578,7 +602,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → Bybit → OKX otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/telegram-test" && request.method === "POST") {
         if (!env.GEMINI_API_KEY) return json({ ok:false, error:"GEMINI_API_KEY Secret tanımlanmamış." }, 503);
