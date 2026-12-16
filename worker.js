@@ -104,10 +104,20 @@ async function okxFallback(path) {
 }
 async function getMarketData(path){
   const errors=[];
-  for(const [name,fn] of [["Binance",()=>binance(path)],["Bybit",()=>bybitFallback(path)],["OKX",()=>okxFallback(path)]]){
-    try{return await fn();}catch(e){errors.push(name+": "+(e?.message||String(e)));}
+  /** @type {Array<[string, () => Promise<any>]>} */
+  const providers = [
+    ["Binance", async () => await binance(path)],
+    ["Bybit", async () => await bybitFallback(path)],
+    ["OKX", async () => await okxFallback(path)]
+  ];
+  for (const [name, fetchData] of providers) {
+    try {
+      return await fetchData();
+    } catch (error) {
+      errors.push(name + ": " + (error && error.message ? error.message : String(error)));
+    }
   }
-  throw new Error("Üç piyasa sağlayıcısı da başarısız. "+errors.join(" | "));
+  throw new Error("Üç piyasa sağlayıcısı da başarısız. " + errors.join(" | "));
 }
 
 async function binance(path) {
