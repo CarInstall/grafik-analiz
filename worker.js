@@ -102,13 +102,47 @@ async function okxFallback(path) {
   if(path==="/fapi/v1/exchangeInfo")return {symbols:(data.data||[]).filter(x=>x.state==="live"&&x.ctType==="linear"&&x.settleCcy==="USDT"&&x.instId.endsWith("-USDT-SWAP")).map(x=>({symbol:x.instId.replace("-USDT-SWAP","")+"USDT",status:"TRADING",contractType:"PERPETUAL",quoteAsset:"USDT"}))};
   return (data.data||[]).filter(x=>x.instId.endsWith("-USDT-SWAP")).map(x=>{const last=Number(x.last||0),open=Number(x.open24h||0);return {symbol:x.instId.replace("-USDT-SWAP","")+"USDT",quoteVolume:(Number(x.volCcy24h||0)*last).toString(),lastPrice:x.last||"0",priceChangePercent:open>0?((last/open-1)*100).toString():"0"};});
 }
+async function gateFallback(path) {
+  const base="https://api.gateio.ws/api/v4";
+  const headers={"Accept":"application/json"};
+  const intervalMap={"1m":"1m","3m":"5m","5m":"5m","15m":"15m","30m":"30m","1h":"1h","2h":"1h","4h":"4h","6h":"4h","8h":"8h","12h":"8h","1d":"1d","1w":"7d"};
+  const durationMs={"1m":60000,"3m":300000,"5m":300000,"15m":900000,"30m":1800000,"1h":3600000,"2h":3600000,"4h":14400000,"6h":14400000,"8h":28800000,"12h":28800000,"1d":86400000,"1w":604800000};
+  const request=async(url,label)=>{
+    const response=await fetch(url,{headers,signal:AbortSignal.timeout(12000)});
+    const data=await readApiJson(response,label);
+    if(!response.ok||!Array.isArray(data))throw new Error(label+" HTTP "+response.status+": "+(data?.message||data?.label||"API yanıtı geçersiz"));
+    return data;
+  };
+  if(path.startsWith("/fapi/v1/klines")){
+    const p=new URLSearchParams(path.split("?")[1]||"");
+    const symbol=(p.get("symbol")||"").toUpperCase();
+    const interval=p.get("interval")||"15m";
+    const contract=symbol.endsWith("USDT")?symbol.slice(0,-4)+"_USDT":"";
+    if(!contract||!intervalMap[interval])throw new Error("Gate mum isteği için parite/zaman dilimi geçersiz.");
+    const limit=Math.min(1000,Math.max(1,Number(p.get("limit")||100)));
+    const rows=await request(base+"/futures/usdt/candlesticks?"+new URLSearchParams({contract,interval:intervalMap[interval],limit:String(limit)}),"Gate Futures mum API");
+    const ms=durationMs[interval];
+    return rows.map(x=>{const t=Number(x.t)*1000;return [t,x.o,x.h,x.l,x.c,x.v||"0",t+ms-1,x.sum||"0","0","0","0","0"];}).sort((a,b)=>Number(a[0])-Number(b[0]));
+  }
+  if(path==="/fapi/v1/exchangeInfo"){
+    const rows=await request(base+"/futures/usdt/contracts","Gate Futures sözleşme API");
+    return {symbols:rows.filter(x=>String(x.name||"").endsWith("_USDT")&&String(x.in_delisting||"0")!=="1"&&String(x.status||"trading").toLowerCase()==="trading").map(x=>({symbol:x.name.replace("_",""),status:"TRADING",contractType:"PERPETUAL",quoteAsset:"USDT"}))};
+  }
+  if(path==="/fapi/v1/ticker/24hr"){
+    const rows=await request(base+"/futures/usdt/tickers","Gate Futures ticker API");
+    return rows.filter(x=>String(x.contract||"").endsWith("_USDT")).map(x=>({symbol:x.contract.replace("_",""),lastPrice:x.last||"0",quoteVolume:x.volume_24h_usd||x.volume_24h_quote||x.volume_24h||"0",priceChangePercent:x.change_percentage||"0"}));
+  }
+  throw new Error("Gate için desteklenmeyen istek: "+path);
+}
+
 async function getMarketData(path){
   const errors=[];
   /** @type {Array<[string, () => Promise<any>]>} */
   const providers = [
     ["Binance", async () => await binance(path)],
     ["OKX", async () => await okxFallback(path)],
-    ["Bybit", async () => await bybitFallback(path)]
+    ["Bybit", async () => await bybitFallback(path)],
+    ["Gate.io", async () => await gateFallback(path)]
   ];
   for (const [name, fetchData] of providers) {
     try {
