@@ -426,8 +426,13 @@ async function scheduledScan(env) {
       }
     }
   }
-  try{await markPaperTrades(env,Object.fromEntries(top.map(t=>[t.symbol,Number(t.lastPrice||0)])));}
-  catch(e){errors.push("Sanal işlem fiyat güncelleme: "+e.message);}
+  // Manage every open paper position on each cron run, independent of the rotating 34-symbol scan slice.
+  // Use the full 24h ticker response so open positions outside this scan batch are updated too.
+  try{
+    const allPrices=Object.fromEntries(tickers.map(t=>[t.symbol,Number(t.lastPrice||0)]));
+    const paperResult=await markPaperTrades(env,allPrices);
+    if(paperResult.updated) console.log("Paper trades updated:",paperResult.updated);
+  }catch(e){errors.push("Sanal işlem fiyat güncelleme: "+e.message);}
   return {scanned:top.length,universe:top.length,sentEarly,sentConfirmed,errors:errors.slice(0,10),planMode:"CRON_15M_TOP100_ROTATING_34_BINANCE_BYBIT_OKX"};
 }
 async function analyzeSymbol(symbol) {
