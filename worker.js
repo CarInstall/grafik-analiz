@@ -1,7 +1,7 @@
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-  "Access-Control-Allow-Headers": "Content-Type"
+  "Access-Control-Allow-Headers": "Content-Type, Authorization"
 };
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), {
@@ -171,6 +171,50 @@ async function binance(path) {
     primaryError = error;
   }
   throw new Error("Binance Futures erişemedi: " + primaryError.message);
+}
+
+
+async function binanceSignedGet(path, env) {
+  if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) throw new Error("Binance API Secret eksik.");
+  const params = new URLSearchParams({ recvWindow:"5000", timestamp:String(Date.now()) });
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(env.BINANCE_API_SECRET), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(params.toString()));
+  const hex = Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2,"0")).join("");
+  params.set("signature", hex);
+  const response = await fetch("https://fapi.binance.com" + path + "?" + params.toString(), {
+    method:"GET",
+    headers:{"X-MBX-APIKEY":env.BINANCE_API_KEY,"Accept":"application/json"},
+    signal:AbortSignal.timeout(12000)
+  });
+  const data = await readApiJson(response,"Binance imzalı hesap API");
+  if (!response.ok || (data && typeof data === "object" && Number(data.code) < 0)) {
+    throw new Error("Binance hesap API HTTP " + response.status + ": " + (data.msg || "API hatası"));
+  }
+  return data;
+}
+
+async function getBinanceAccountStatus(env) {
+  const account = await binanceSignedGet("/fapi/v2/account", env);
+  const usdt = (account.assets || []).find(x => x.asset === "USDT");
+  const openPositions = (account.positions || []).filter(p => Math.abs(Number(p.positionAmt || 0)) > 0).map(p => ({
+    symbol:p.symbol, positionAmt:p.positionAmt, entryPrice:p.entryPrice, markPrice:p.markPrice,
+    unRealizedProfit:p.unRealizedProfit, leverage:p.leverage, isolated:p.isolated
+  }));
+  return {
+    ok:true,
+    source:"Binance USDⓈ-M Futures signed read-only endpoint",
+    canTrade:Boolean(account.canTrade),
+    canDeposit:Boolean(account.canDeposit),
+    canWithdraw:Boolean(account.canWithdraw),
+    totalWalletBalance:account.totalWalletBalance,
+    availableBalance:account.availableBalance,
+    totalUnrealizedProfit:account.totalUnrealizedProfit,
+    usdt:usdt ? {walletBalance:usdt.walletBalance,availableBalance:usdt.availableBalance,crossWalletBalance:usdt.crossWalletBalance,unrealizedProfit:usdt.unrealizedProfit} : null,
+    openPositions,
+    openPositionCount:openPositions.length,
+    checkedAt:new Date().toISOString()
+  };
 }
 
 function ema(values, period) {
@@ -674,6 +718,12 @@ export default {
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
+      }
+      if (url.pathname === "/binance/account-status" && request.method === "GET") {
+        if (!env.BINANCE_STATUS_TOKEN) return json({ ok:false, error:"BINANCE_STATUS_TOKEN Secret tanımlanmamış." }, 503);
+        const supplied = request.headers.get("Authorization") || "";
+        if (supplied !== "Bearer " + env.BINANCE_STATUS_TOKEN) return json({ ok:false, error:"Yetkisiz istek." }, 401);
+        return json(await getBinanceAccountStatus(env));
       }
       if (url.pathname === "/telegram-test" && request.method === "POST") {
         if (!env.GEMINI_API_KEY) return json({ ok:false, error:"GEMINI_API_KEY Secret tanımlanmamış." }, 503);
