@@ -698,7 +698,7 @@ export default {
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
-        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance → Bybit → OKX yedekli).", candles });
+        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance → OKX → Bybit → Gate.io yedekli). Gate.io kullanımı ayrıca doğrulanmalıdır.", candles });
       }
       if (url.pathname === "/klines" && request.method === "GET") {
         const symbol = (url.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
