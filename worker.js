@@ -107,8 +107,8 @@ async function getMarketData(path){
   /** @type {Array<[string, () => Promise<any>]>} */
   const providers = [
     ["Binance", async () => await binance(path)],
-    ["Bybit", async () => await bybitFallback(path)],
-    ["OKX", async () => await okxFallback(path)]
+    ["OKX", async () => await okxFallback(path)],
+    ["Bybit", async () => await bybitFallback(path)]
   ];
   for (const [name, fetchData] of providers) {
     try {
@@ -478,7 +478,7 @@ async function runScanner(limit = 48, env = null, offset = 0) {
     .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol))
     .map(s => s.symbol));
   const top = tickers.filter(t => allowed.has(t.symbol))
-    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(Math.max(0, offset), Math.max(0, offset) + Math.min(48, limit));
+    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(Math.max(0, offset), Math.max(0, offset) + Math.min(100, limit));
   const results = [];
   for (let i = 0; i < top.length; i += 5) {
     const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
@@ -655,10 +655,10 @@ export default {
         const snapshot=await paperSnapshot(env); return json({ok:true,trades:snapshot.trades});
       }
       if (url.pathname === "/scanner" && request.method === "GET") {
-        const requested = Number(url.searchParams.get("limit") || 48);
+        const requested = Number(url.searchParams.get("limit") || 100);
         const offset = Number(url.searchParams.get("offset") || 0);
-        const limit = Math.min(48, Math.max(1, Number.isFinite(requested) ? requested : 48));
-        const safeOffset = Math.min(96, Math.max(0, Number.isFinite(offset) ? offset : 0));
+        const limit = Math.min(100, Math.max(1, Number.isFinite(requested) ? requested : 100));
+        const safeOffset = Math.min(99, Math.max(0, Number.isFinite(offset) ? offset : 0));
         const results = await runScanner(limit,env,safeOffset);
         return json({ ok: true, planMode:"FREE_SAFE_TOP100_IN_48_SYMBOL_CHUNKS", offset:safeOffset, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
