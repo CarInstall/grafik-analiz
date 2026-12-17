@@ -227,7 +227,12 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   const confirmed=direction!=="TAKİP";
   const entry=confirmed?last.close:null;
   const stop=confirmed?(direction==="LONG"?entry*0.98:entry*1.02):null;
-  const target=confirmed?(direction==="LONG"?entry*1.025:entry*0.975):null;
+  const riskDistance=confirmed?Math.abs(entry-stop):null;
+  const targets=confirmed
+    ? (direction==="LONG"
+      ? [entry+riskDistance,entry+riskDistance*1.5,entry+riskDistance*2]
+      : [entry-riskDistance,entry-riskDistance*1.5,entry-riskDistance*2])
+    : [null,null,null];
   const liveRow=liveRows.length?liveRows[liveRows.length-1]:null;
   let earlyDirection="",earlyEntry=null,earlyStop=null,earlyTp=null,earlyCandleTime=null;
   if(liveRow){
@@ -243,7 +248,7 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   }
   const score=confirmed?Math.min(100,80+(volumeRatio>=1.2?10:0)+(currentRsi>=55&&direction==="LONG"||currentRsi<=45&&direction==="SHORT"?10:0)):0;
   const reason=direction==="LONG"?"15M UT Bot BUY: kapanmış mum teyidi.":direction==="SHORT"?"15M UT Bot SELL: kapanmış mum teyidi.":"Son kapanmış 15M mumda yeni UT Bot kesişimi yok.";
-  return {symbol,direction,entry,stop,tp1:target,tp2:target,tp3:target,riskReward:confirmed?"1:1.25 (risk %2 / hedef %2.5)":"—",candleTime:last.time,price:last.close,score,longScore:direction==="LONG"?score:0,shortScore:direction==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed,earlyDirection,earlyEntry,earlyStop,earlyTp,earlyCandleTime,trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+  return {symbol,direction,entry,stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],riskReward:confirmed?"1R / 1.5R / 2R":"—",candleTime:last.time,price:last.close,score,longScore:direction==="LONG"?score:0,shortScore:direction==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed,earlyDirection,earlyEntry,earlyStop,earlyTp,earlyCandleTime,trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
 }
 async function sendTelegram(env, message) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID Secret eksik.");
@@ -294,7 +299,7 @@ async function openPaperSignal(env,signal) {
   const notional=qty*entry;
   const margin=notional/PAPER_CONFIG.leverage;
   if (margin>equity) return {opened:false,reason:"margin-cap"};
-  const trade={id:key,signalKey:key,symbol:signal.symbol,direction:signal.direction,entry,stop,tp1,tp2,tp3,qty,remainingQty:qty,notional,margin,leverage:PAPER_CONFIG.leverage,riskAmount,realizedPnl:0,realizedRiskCredit:0,tpHits:[],status:"OPEN",openedAt:new Date().toISOString(),signalTime:signal.candleTime,lastPrice:entry};
+  const trade={id:key,signalKey:key,symbol:signal.symbol,direction:signal.direction,entry,initialStop:stop,stop,tp1,tp2,tp3,qty,remainingQty:qty,notional,margin,leverage:PAPER_CONFIG.leverage,riskAmount,realizedPnl:0,realizedRiskCredit:0,tpHits:[],stopStage:0,targetModel:"R_1_1.5_2",status:"OPEN",openedAt:new Date().toISOString(),signalTime:signal.candleTime,lastPrice:entry};
   state.trades.unshift(trade);
   await savePaper(env,state);
   return {opened:true,trade};
@@ -328,12 +333,15 @@ async function markPaperTrades(env,prices) {
     }
     const fractions=PAPER_CONFIG.tpFractions;
     for(let i=0;i<3;i++) {
+      t.tpHits=t.tpHits||[];
       if(t.tpHits.includes(i+1)) continue;
       const hit=long?price>=targets[i]:price<=targets[i];
       if(!hit) break;
       const portion=Math.min(t.qty*fractions[i],t.remainingQty);
       const pnl=paperPnl(t.direction,t.entry,targets[i],portion);
       t.realizedPnl+=pnl; t.remainingQty-=portion; t.tpHits.push(i+1); updated++;
+      if(i===0) { t.stop=t.entry; t.stopStage=1; t.stopMovedAt=new Date().toISOString(); }
+      if(i===1) { t.stop=Number(t.tp1); t.stopStage=2; t.stopMovedAt=new Date().toISOString(); }
     }
     if(t.remainingQty<=t.qty*0.000001) {
       t.remainingQty=0; t.status="OK"; t.closedAt=new Date().toISOString(); t.closePrice=t.tp3;
@@ -391,7 +399,7 @@ async function scheduledScan(env) {
         const msg=icon+" "+signal.symbol+" · TEYİTLİ "+signal.direction+
           "\n📍 Giriş: "+fmt(signal.entry)+
           "\n🛑 Stop: "+fmt(signal.stop)+
-          "\n🎯 TP1 / TP2 / TP3: "+fmt(signal.tp1)+
+          "\n🎯 TP1: "+fmt(signal.tp1)+" · TP2: "+fmt(signal.tp2)+" · TP3: "+fmt(signal.tp3)+
           "\n📊 Hacim oranı: "+signal.volumeRatio+" · Puan: "+signal.score+"/100"+
           "\n⏱ 15M kapanış: "+new Date(signal.candleTime*1000).toISOString()+
           "\nTradingView UT Bot Alert (ATR 10, Key 3) — kapanmış mum teyidi.";
