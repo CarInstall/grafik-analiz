@@ -194,6 +194,34 @@ async function binanceSignedGet(path, env) {
   return data;
 }
 
+
+async function binanceSignedDiagnostic(env) {
+  if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) {
+    return { ok:false, error:"Binance API Key veya Secret eksik." };
+  }
+  const params = new URLSearchParams({ recvWindow:"5000", timestamp:String(Date.now()) });
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw", encoder.encode(env.BINANCE_API_SECRET), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
+  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(params.toString()));
+  const hex = Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2,"0")).join("");
+  params.set("signature", hex);
+  const response = await fetch("https://fapi.binance.com/fapi/v2/account?" + params.toString(), {
+    method:"GET",
+    headers:{"X-MBX-APIKEY":env.BINANCE_API_KEY,"Accept":"application/json"},
+    signal:AbortSignal.timeout(12000)
+  });
+  const raw = await response.text();
+  return {
+    ok:response.ok,
+    upstreamStatus:response.status,
+    contentType:response.headers.get("content-type") || null,
+    server:response.headers.get("server") || null,
+    cfRay:response.headers.get("cf-ray") || null,
+    bodyPreview:raw.slice(0,320).replace(/\\s+/g," ").trim(),
+    checkedAt:new Date().toISOString()
+  };
+}
+
 async function getBinanceAccountStatus(env) {
   const account = await binanceSignedGet("/fapi/v2/account", env);
   const usdt = (account.assets || []).find(x => x.asset === "USDT");
@@ -718,6 +746,12 @@ export default {
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
+      }
+      if (url.pathname === "/binance/signed-diagnostic" && request.method === "GET") {
+        if (!env.BINANCE_STATUS_TOKEN) return json({ok:false,error:"BINANCE_STATUS_TOKEN Secret tanımlanmamış."},503);
+        const supplied = request.headers.get("Authorization") || "";
+        if (supplied !== "Bearer " + env.BINANCE_STATUS_TOKEN) return json({ok:false,error:"Yetkisiz istek."},401);
+        return json(await binanceSignedDiagnostic(env));
       }
       if (url.pathname === "/binance/account-status" && request.method === "GET") {
         if (!env.BINANCE_STATUS_TOKEN) return json({ ok:false, error:"BINANCE_STATUS_TOKEN Secret tanımlanmamış." }, 503);
