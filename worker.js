@@ -308,10 +308,24 @@ async function markPaperTrades(env,prices) {
   if (!env.SIGNAL_DEDUPE) return {updated:0};
   const state=await loadPaper(env); let updated=0;
   for (const t of state.trades.filter(x=>x.status==="OPEN")) {
+    const long=t.direction==="LONG";
+    const hits=Array.isArray(t.tpHits)?t.tpHits:[];
+    const stagedTargets=Math.abs(Number(t.tp1)-Number(t.tp2))>=1e-10 || Math.abs(Number(t.tp2)-Number(t.tp3))>=1e-10;
+    // Repair stop levels for staged trades whose TP was recorded before the stop move was persisted.
+    if (stagedTargets && hits.includes(2)) {
+      const desiredStop=Number(t.tp1);
+      const currentStop=Number(t.stop);
+      const tighter=Number.isFinite(desiredStop) && (!Number.isFinite(currentStop) || (long?desiredStop>currentStop:desiredStop<currentStop));
+      if (tighter) { t.stop=desiredStop; t.stopStage=2; t.stopMovedAt=new Date().toISOString(); updated++; }
+    } else if (stagedTargets && hits.includes(1)) {
+      const desiredStop=Number(t.entry);
+      const currentStop=Number(t.stop);
+      const tighter=Number.isFinite(desiredStop) && (!Number.isFinite(currentStop) || (long?desiredStop>currentStop:desiredStop<currentStop));
+      if (tighter) { t.stop=desiredStop; t.stopStage=1; t.stopMovedAt=new Date().toISOString(); updated++; }
+    }
     const price=Number(prices[t.symbol]);
     if (!Number.isFinite(price)||price<=0) continue;
     t.lastPrice=price; t.updatedAt=new Date().toISOString();
-    const long=t.direction==="LONG";
     const stopHit=long?price<=t.stop:price>=t.stop;
     if (stopHit) {
       const pnl=paperPnl(t.direction,t.entry,t.stop,t.remainingQty);
