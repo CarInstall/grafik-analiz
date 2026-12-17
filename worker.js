@@ -488,7 +488,7 @@ async function runScanner(limit = 48, env = null, offset = 0) {
             const message=icon+" "+signal.symbol+" · TEYİTLİ "+signal.direction+
               "\\n📍 Sanal giriş: "+fmt(signal.entry)+
               "\\n🛑 Stop: "+fmt(signal.stop)+
-              "\\n🎯 Hedef: "+fmt(signal.tp1)+
+              "\\n🎯 TP1: "+fmt(signal.tp1)+" · TP2: "+fmt(signal.tp2)+" · TP3: "+fmt(signal.tp3)+
               "\\n📊 Kaynak: Web sitesi ŞİMDİ TARA"+
               "\\n🤖 15M UT Bot — sanal işlem açıldı.";
             try{await sendTelegram(env,message);telegramSent++;}
