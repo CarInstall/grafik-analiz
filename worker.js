@@ -139,10 +139,10 @@ async function getMarketData(path){
   const errors=[];
   /** @type {Array<[string, () => Promise<any>]>} */
   const providers = [
-    ["Binance", async () => await binance(path)],
     ["OKX", async () => await okxFallback(path)],
     ["Bybit", async () => await bybitFallback(path)],
-    ["Gate.io", async () => await gateFallback(path)]
+    ["Gate.io", async () => await gateFallback(path)],
+    ["Binance", async () => await binance(path)]
   ];
   for (const [name, fetchData] of providers) {
     try {
@@ -747,7 +747,7 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname === "/" || url.pathname === "/health") {
-        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
+        return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "OKX → Bybit → Gate.io → Binance otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
       }
       if (url.pathname === "/time-diagnostics" && request.method === "GET") {
         const checks = [
@@ -868,7 +868,7 @@ export default {
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);
-        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (Binance → OKX → Bybit → Gate.io yedekli). Gate.io kullanımı ayrıca doğrulanmalıdır.", candles });
+        return json({ ok: true, message: "Piyasa verisi bağlantısı başarılı (OKX → Bybit → Gate.io → Binance yedekli).", candles });
       }
       if (url.pathname === "/klines" && request.method === "GET") {
         const symbol = (url.searchParams.get("symbol") || "BTCUSDT").toUpperCase();
