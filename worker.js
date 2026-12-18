@@ -196,30 +196,32 @@ async function binanceSignedGet(path, env) {
 
 
 async function binanceSignedDiagnostic(env) {
-  if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) {
-    return { ok:false, error:"Binance API Key veya Secret eksik." };
-  }
-  const params = new URLSearchParams({ recvWindow:"5000", timestamp:String(Date.now()) });
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(env.BINANCE_API_SECRET), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(params.toString()));
-  const hex = Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2,"0")).join("");
-  params.set("signature", hex);
-  const response = await fetch("https://fapi.binance.com/fapi/v2/account?" + params.toString(), {
-    method:"GET",
-    headers:{"X-MBX-APIKEY":env.BINANCE_API_KEY,"Accept":"application/json"},
-    signal:AbortSignal.timeout(12000)
-  });
-  const raw = await response.text();
-  return {
-    ok:response.ok,
-    upstreamStatus:response.status,
-    contentType:response.headers.get("content-type") || null,
-    server:response.headers.get("server") || null,
-    cfRay:response.headers.get("cf-ray") || null,
-    bodyPreview:raw.slice(0,320).replace(/\\s+/g," ").trim(),
-    checkedAt:new Date().toISOString()
+  if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) return {ok:false,error:"Binance API Key veya Secret eksik."};
+  const base = "https://fapi.binance.com";
+  const probe = async (path) => {
+    try {
+      const response = await fetch(base + path,{method:"GET",headers:{"Accept":"application/json","User-Agent":"Mozilla/5.0"},signal:AbortSignal.timeout(12000)});
+      const raw = await response.text();
+      let data = null; try { data = JSON.parse(raw); } catch {}
+      return {ok:response.ok,status:response.status,contentType:response.headers.get("content-type")||null,server:response.headers.get("server")||null,cfRay:response.headers.get("cf-ray")||null,bodyPreview:raw.slice(0,240).replace(/\\s+/g," ").trim(),data};
+    } catch(error) { return {ok:false,status:null,error:error.message}; }
   };
+  const ping = await probe("/fapi/v1/ping");
+  const time = await probe("/fapi/v1/time");
+  const serverTime = Number(time.data?.serverTime);
+  const timestamp = Number.isFinite(serverTime)&&serverTime>0 ? serverTime : Date.now();
+  const params = new URLSearchParams({recvWindow:"5000",timestamp:String(timestamp)});
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey("raw",encoder.encode(env.BINANCE_API_SECRET),{name:"HMAC",hash:"SHA-256"},false,["sign"]);
+  const signature = await crypto.subtle.sign("HMAC",key,encoder.encode(params.toString()));
+  params.set("signature",Array.from(new Uint8Array(signature),x=>x.toString(16).padStart(2,"0")).join(""));
+  let account;
+  try {
+    const response = await fetch(base+"/fapi/v2/account?"+params.toString(),{method:"GET",headers:{"X-MBX-APIKEY":env.BINANCE_API_KEY,"Accept":"application/json"},signal:AbortSignal.timeout(12000)});
+    const raw = await response.text(); let data=null; try { data=JSON.parse(raw); } catch {}
+    account={ok:response.ok,status:response.status,contentType:response.headers.get("content-type")||null,server:response.headers.get("server")||null,cfRay:response.headers.get("cf-ray")||null,bodyPreview:raw.slice(0,320).replace(/\\s+/g," ").trim(),apiCode:data&&typeof data==="object"?(data.code??null):null,apiMessage:data&&typeof data==="object"?(data.msg??null):null};
+  } catch(error) { account={ok:false,status:null,error:error.message}; }
+  return {ok:Boolean(ping.ok&&time.ok&&account.ok),host:base,publicPing:{ok:ping.ok,status:ping.status,contentType:ping.contentType,server:ping.server,cfRay:ping.cfRay,bodyPreview:ping.bodyPreview},serverTime:{ok:time.ok,status:time.status,serverTime:time.data?.serverTime??null,contentType:time.contentType,server:time.server,cfRay:time.cfRay,bodyPreview:time.bodyPreview},signedAccount:account,timestampSource:Number.isFinite(serverTime)&&serverTime>0?"Binance server time":"Worker clock fallback",checkedAt:new Date().toISOString()};
 }
 
 async function getBinanceAccountStatus(env) {
