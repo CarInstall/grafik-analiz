@@ -749,6 +749,55 @@ export default {
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
       }
+      if (url.pathname === "/time-diagnostics" && request.method === "GET") {
+        const checks = [
+          { name: "binance_futures", url: "https://fapi.binance.com/fapi/v1/time", timeField: "serverTime" },
+          { name: "binance_spot", url: "https://api.binance.com/api/v3/time", timeField: "serverTime" },
+          { name: "okx", url: "https://www.okx.com/api/v5/public/time", timeField: "data[0].ts" }
+        ];
+        const results = await Promise.all(checks.map(async (check) => {
+          const startedAt = Date.now();
+          try {
+            const response = await fetch(check.url, {
+              headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
+              signal: AbortSignal.timeout(10000)
+            });
+            const raw = await response.text();
+            const finishedAt = Date.now();
+            let payload = null;
+            try { payload = JSON.parse(raw); } catch {}
+            let serverTime = null;
+            if (check.name === "okx") serverTime = Number(payload?.data?.[0]?.ts);
+            else serverTime = Number(payload?.serverTime);
+            if (!response.ok || !Number.isFinite(serverTime)) {
+              return {
+                name: check.name, ok: false, httpStatus: response.status,
+                contentType: response.headers.get("content-type") || null,
+                server: response.headers.get("server") || null,
+                cfRay: response.headers.get("cf-ray") || null,
+                bodyPreview: raw.slice(0, 180).replace(/\\s+/g, " ").trim(),
+                durationMs: finishedAt - startedAt
+              };
+            }
+            const midpoint = Math.round((startedAt + finishedAt) / 2);
+            return {
+              name: check.name, ok: true, httpStatus: response.status,
+              serverTimeMs: serverTime, serverUtc: new Date(serverTime).toISOString(),
+              workerUtc: new Date(midpoint).toISOString(),
+              differenceMs: midpoint - serverTime,
+              durationMs: finishedAt - startedAt
+            };
+          } catch (error) {
+            return { name: check.name, ok: false, error: error?.message || String(error), durationMs: Date.now() - startedAt };
+          }
+        }));
+        return json({
+          ok: true,
+          workerUtc: new Date().toISOString(),
+          checks: results,
+          note: "differenceMs pozitifse Worker saati sağlayıcıdan ileride, negatifse geridedir. Yalnızca herkese açık saat uç noktaları sorgulanır; hesap veya emir işlemi yapılmaz."
+        });
+      }
       if (url.pathname === "/binance/time" && request.method === "GET") {
         const workerBefore = Date.now();
         const response = await fetch("https://fapi.binance.com/fapi/v1/time", {
