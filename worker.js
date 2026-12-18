@@ -749,6 +749,41 @@ export default {
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
       }
+      if (url.pathname === "/binance/time" && request.method === "GET") {
+        const workerBefore = Date.now();
+        const response = await fetch("https://fapi.binance.com/fapi/v1/time", {
+          headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" },
+          signal: AbortSignal.timeout(12000)
+        });
+        const raw = await response.text();
+        let data = null;
+        try { data = JSON.parse(raw); } catch {}
+        const workerAfter = Date.now();
+        if (!response.ok || !Number.isFinite(Number(data?.serverTime))) {
+          return json({
+            ok:false, endpoint:"Binance Futures /fapi/v1/time",
+            binanceHttpStatus:response.status,
+            contentType:response.headers.get("content-type") || null,
+            server:response.headers.get("server") || null,
+            cfRay:response.headers.get("cf-ray") || null,
+            bodyPreview:raw.slice(0,240).replace(/\\s+/g," ").trim(),
+            workerTimeBefore:workerBefore, workerTimeAfter:workerAfter
+          }, 502);
+        }
+        const binanceTime = Number(data.serverTime);
+        const workerMidpoint = Math.round((workerBefore + workerAfter) / 2);
+        return json({
+          ok:true, endpoint:"Binance Futures /fapi/v1/time",
+          binanceServerTime:binanceTime,
+          binanceUtc:new Date(binanceTime).toISOString(),
+          workerTimeBefore:workerBefore,
+          workerTimeAfter:workerAfter,
+          workerUtc:new Date(workerMidpoint).toISOString(),
+          differenceMs:workerMidpoint-binanceTime,
+          requestDurationMs:workerAfter-workerBefore,
+          note:"differenceMs pozitifse Worker saati Binance'ten ileride; negatifse geridedir."
+        });
+      }
       if (url.pathname === "/binance/signed-diagnostic" && request.method === "GET") {
         if (!env.BINANCE_STATUS_TOKEN) return json({ok:false,error:"BINANCE_STATUS_TOKEN Secret tanımlanmamış."},503);
         const supplied = request.headers.get("Authorization") || "";
