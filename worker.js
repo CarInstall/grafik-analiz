@@ -322,11 +322,10 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   if(isExcludedNonCrypto(symbol))return null;
   // Fetch MTF context from the same primary/fallback market-data provider.
   // Keep UT Bot signal decisions on closed 15M candles; MTF values are informational only.
-  const [raw4h, raw1h, raw15m] = await Promise.all([
-    getKlines(symbol,"4h",220),
-    getKlines(symbol,"1h",120),
-    getKlines(symbol,"15m",120)
-  ]);
+  // Fetch sequentially to avoid OKX rate-limit bursts and Cloudflare subrequest spikes.
+  const raw4h = await getKlines(symbol,"4h",220);
+  const raw1h = await getKlines(symbol,"1h",120);
+  const raw15m = await getKlines(symbol,"15m",120);
   const now=Date.now();
   const closed4h=getClosedRows(raw4h,now);
   const closed1h=getClosedRows(raw1h,now);
@@ -336,7 +335,7 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   const ema20_15m=closedRows.length>=20?ema(closedRows.map(r=>Number(r[4])),20):null;
   const trend4h=ema200_4h===null?"VERİ YETERSİZ":Number(closed4h.at(-1)[4])>=ema200_4h?"YUKARI":"AŞAĞI";
   const structure1h=ema50_1h===null?"VERİ YETERSİZ":Number(closed1h.at(-1)[4])>=ema50_1h?"EMA50 ÜSTÜ":"EMA50 ALTI";
-  const liveRows=raw.filter(row=>Number(row[6])>=now);
+  const liveRows=raw15m.filter(row=>Number(row[6])>=now);
   if(closedRows.length<20)return {symbol,direction:"TAKİP",confirmed:false,earlyDirection:"",earlyEntry:null,earlyStop:null,earlyTp:null,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Yeterli kapanmış 15M mum yok.",strategy:"15M UT Bot Alert (ATR 10, Key 3)"};
   const bars=toBars(closedRows),last=bars.at(-1),ut=calcUtBotSignal(bars,3,10);
   const closes=bars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14),prior=bars.slice(-21,-1);
@@ -599,8 +598,8 @@ async function runScanner(limit = 48, env = null, offset = 0) {
   const top = tickers.filter(t => allowed.has(t.symbol))
     .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(Math.max(0, offset), Math.max(0, offset) + Math.min(100, limit));
   const results = [];
-  for (let i = 0; i < top.length; i += 5) {
-    const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
+  for (let i = 0; i < top.length; i += 1) {
+    const batch = await Promise.all(top.slice(i, i + 1).map(async ticker => {
       try {
         const item = await analyzeSignalSymbol(ticker.symbol, ticker, "bybit");
         if (!item) return { symbol:ticker.symbol, direction:"TAKİP", confirmed:false, entry:null, stop:null, tp1:null, tp2:null, reason:"Sinyal verisi yetersiz." };
