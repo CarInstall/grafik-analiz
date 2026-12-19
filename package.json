@@ -1,0 +1,23 @@
+{
+  "name": "grafik-analiz",
+  "version": "1.0.0",
+  "description": "- GitHub Pages: arayüz (index.html) - Cloudflare Worker: API (worker.js) - Piyasa verisi: Bybit V5 USDT Linear Perpetual (Cloudflare Worker üzerinden) - Görsel analiz: Google Gemini API (GEMINI_API_KEY Worker secret)",
+  "main": "worker.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/CarInstall/grafik-analiz.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/CarInstall/grafik-analiz/issues"
+  },
+  "homepage": "https://github.com/CarInstall/grafik-analiz#readme",
+  "dependencies": {
+    "dotenv": "^18.0.10"
+  }
+}

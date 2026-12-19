@@ -135,9 +135,8 @@ async function gateFallback(path) {
   throw new Error("Gate için desteklenmeyen istek: "+path);
 }
 
-async function getMarketData(path){
+async function getMarketDataWithSource(path){
   const errors=[];
-  /** @type {Array<[string, () => Promise<any>]>} */
   const providers = [
     ["Binance", async () => await binance(path)],
     ["OKX", async () => await okxFallback(path)],
@@ -146,12 +145,17 @@ async function getMarketData(path){
   ];
   for (const [name, fetchData] of providers) {
     try {
-      return await fetchData();
+      return { source:name, data:await fetchData() };
     } catch (error) {
-      errors.push(name + ": " + (error && error.message ? error.message : String(error)));
+      errors.push(name + ": " + (error?.message || String(error)));
     }
   }
-  throw new Error("Üç piyasa sağlayıcısı da başarısız. " + errors.join(" | "));
+  throw new Error("Tüm piyasa sağlayıcıları başarısız. " + errors.join(" | "));
+}
+
+async function getMarketData(path){
+  const result = await getMarketDataWithSource(path);
+  return result.data;
 }
 
 async function binance(path) {
@@ -265,8 +269,14 @@ function rsi(values, period = 14) {
   return 100 - 100 / (1 + gains / losses);
 }
 
+async function getKlinesWithSource(symbol, interval, limit = 100) {
+  const path = "/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit;
+  return getMarketDataWithSource(path);
+}
+
 async function getKlines(symbol, interval, limit = 100) {
-  return getMarketData("/fapi/v1/klines?symbol=" + encodeURIComponent(symbol) + "&interval=" + interval + "&limit=" + limit);
+  const result = await getKlinesWithSource(symbol, interval, limit);
+  return result.data;
 }
 
 
@@ -320,11 +330,13 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   if(isExcludedNonCrypto(symbol))return null;
   const path="/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval=15m&limit=120";
   // Web scanner and Cron use the same Bybit feed and identical UT Bot calculation.
-  const raw=await getKlines(symbol,"15m",120);
+  const market=await getKlinesWithSource(symbol,"15m",120);
+  const raw=market.data;
+  const source=market.source;
   const now=Date.now();
   const closedRows=getClosedRows(raw,now);
   const liveRows=raw.filter(row=>Number(row[6])>=now);
-  if(closedRows.length<20)return {symbol,direction:"TAKİP",confirmed:false,earlyDirection:"",earlyEntry:null,earlyStop:null,earlyTp:null,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Yeterli kapanmış 15M mum yok.",strategy:"15M UT Bot Alert (ATR 10, Key 3)"};
+  if(closedRows.length<20)return {symbol,source,direction:"TAKİP",confirmed:false,earlyDirection:"",earlyEntry:null,earlyStop:null,earlyTp:null,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Yeterli kapanmış 15M mum yok.",strategy:"15M UT Bot Alert (ATR 10, Key 3)"};
   const bars=toBars(closedRows),last=bars.at(-1),ut=calcUtBotSignal(bars,3,10);
   const closes=bars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14),prior=bars.slice(-21,-1);
   const avgVol=prior.reduce((sum,b)=>sum+b.volume,0)/Math.max(1,prior.length);
@@ -354,7 +366,7 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   }
   const score=confirmed?Math.min(100,80+(volumeRatio>=1.2?10:0)+(currentRsi>=55&&direction==="LONG"||currentRsi<=45&&direction==="SHORT"?10:0)):0;
   const reason=direction==="LONG"?"15M UT Bot BUY: kapanmış mum teyidi.":direction==="SHORT"?"15M UT Bot SELL: kapanmış mum teyidi.":"Son kapanmış 15M mumda yeni UT Bot kesişimi yok.";
-  return {symbol,direction,entry,stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],riskReward:confirmed?"1R / 1.5R / 2R":"—",candleTime:last.time,price:last.close,score,longScore:direction==="LONG"?score:0,shortScore:direction==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed,earlyDirection,earlyEntry,earlyStop,earlyTp,earlyCandleTime,trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+  return {symbol,source,direction,entry,stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],riskReward:confirmed?"1R / 1.5R / 2R":"—",candleTime:last.time,price:last.close,score,longScore:direction==="LONG"?score:0,shortScore:direction==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed,earlyDirection,earlyEntry,earlyStop,earlyTp,earlyCandleTime,trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
 }
 async function sendTelegram(env, message) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID Secret eksik.");
