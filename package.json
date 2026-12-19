@@ -19,5 +19,8 @@
   "homepage": "https://github.com/CarInstall/grafik-analiz#readme",
   "dependencies": {
     "dotenv": "^18.0.10"
+  },
+  "devDependencies": {
+    "wrangler": "^4.176.0"
   }
 }
