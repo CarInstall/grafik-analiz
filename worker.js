@@ -19,6 +19,50 @@ async function readApiJson(response, label) {
   }
 }
 
+async function runVercelPreflight(env, signal) {
+  if (!env.REAL_TRADING_API_SECRET) {
+    return { ok:false, error:"PREFLIGHT_SECRET_MISSING" };
+  }
+  if (!signal || signal.source !== "Binance" ||
+      signal.confirmed !== true ||
+      !["LONG","SHORT"].includes(signal.direction) ||
+      !Number.isFinite(Number(signal.entry)) ||
+      !Number.isFinite(Number(signal.candleTime))) {
+    return { ok:false, error:"SIGNAL_NOT_ELIGIBLE" };
+  }
+
+  const response = await fetch(
+    "https://grafik-analiz.vercel.app/api/real-trading-preflight",
+    {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":"Bearer " + env.REAL_TRADING_API_SECRET
+      },
+      body:JSON.stringify({
+        symbol:signal.symbol,
+        direction:signal.direction,
+        source:signal.source,
+        entry:Number(signal.entry),
+        confirmed:true,
+        timeframe:"15m",
+        candleTime:Number(signal.candleTime)
+      }),
+      signal:AbortSignal.timeout(15000)
+    }
+  );
+
+  const result = await readApiJson(response,"Vercel preflight");
+  if (!response.ok || result.ok !== true || result.orderSent !== false) {
+    return {
+      ok:false,
+      error:result.error || result.preflight?.error || "PREFLIGHT_REJECTED",
+      status:response.status
+    };
+  }
+  return result;
+}
+
 async function bybitFallback(path) {
   // Türkiye ve global erişim için resmi Bybit API alan adlarını sırayla dene.
   const hosts = ["https://api.bybit.tr", "https://api.bytick.com", "https://api.bybit.com"];
@@ -344,12 +388,11 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   const direction=ut.signal==="BUY"?"LONG":ut.signal==="SELL"?"SHORT":"TAKİP";
   const confirmed=direction!=="TAKİP";
   const entry=confirmed?last.close:null;
-  const stop=confirmed?(direction==="LONG"?entry*0.98:entry*1.02):null;
-  const riskDistance=confirmed?Math.abs(entry-stop):null;
+  const stop=confirmed?(direction==="LONG"?entry*0.985:entry*1.015):null;
   const targets=confirmed
     ? (direction==="LONG"
-      ? [entry+riskDistance,entry+riskDistance*1.5,entry+riskDistance*2]
-      : [entry-riskDistance,entry-riskDistance*1.5,entry-riskDistance*2])
+      ? [entry*1.02,entry*1.025,entry*1.03]
+      : [entry*0.98,entry*0.975,entry*0.97])
     : [null,null,null];
   const liveRow=liveRows.length?liveRows[liveRows.length-1]:null;
   let earlyDirection="",earlyEntry=null,earlyStop=null,earlyTp=null,earlyCandleTime=null;
@@ -407,6 +450,10 @@ async function openPaperSignal(env,signal) {
   if (state.trades.some(t=>t.signalKey===key) || state.trades.some(t=>t.symbol===signal.symbol&&t.status==="OPEN")) return {opened:false,reason:"duplicate-or-open"};
   const entry=Number(signal.entry), stop=Number(signal.stop), tp1=Number(signal.tp1), tp2=Number(signal.tp2), tp3=Number(signal.tp3);
   if (![entry,stop,tp1,tp2,tp3].every(Number.isFinite) || entry<=0 || stop<=0) return {opened:false,reason:"invalid-levels"};
+  const validLevels = signal.direction==="LONG"
+    ? stop<entry && entry<tp1 && tp1<tp2 && tp2<tp3
+    : tp3<tp2 && tp2<tp1 && tp1<entry && entry<stop;
+  if (!validLevels) return {opened:false,reason:"invalid-level-order"};
   const distance=Math.abs(entry-stop), fraction=distance/entry;
   if (fraction<=0 || fraction>0.04) return {opened:false,reason:"invalid-stop-distance"};
   const equity=state.balance+state.trades.reduce((sum,t)=>sum+(t.status==="OPEN"?Number(t.realizedPnl||0):0),0);
@@ -417,7 +464,7 @@ async function openPaperSignal(env,signal) {
   const notional=qty*entry;
   const margin=notional/PAPER_CONFIG.leverage;
   if (margin>equity) return {opened:false,reason:"margin-cap"};
-  const trade={id:key,signalKey:key,symbol:signal.symbol,direction:signal.direction,entry,initialStop:stop,stop,tp1,tp2,tp3,qty,remainingQty:qty,notional,margin,leverage:PAPER_CONFIG.leverage,riskAmount,realizedPnl:0,realizedRiskCredit:0,tpHits:[],stopStage:0,targetModel:"R_1_1.5_2",status:"OPEN",openedAt:new Date().toISOString(),signalTime:signal.candleTime,lastPrice:entry};
+  const trade={id:key,signalKey:key,symbol:signal.symbol,direction:signal.direction,entry,initialStop:stop,stop,tp1,tp2,tp3,qty,remainingQty:qty,notional,margin,leverage:PAPER_CONFIG.leverage,riskAmount,realizedPnl:0,realizedRiskCredit:0,tpHits:[],stopStage:0,targetModel:"TP_2_2.5_3_SL_1.5",status:"OPEN",openedAt:new Date().toISOString(),signalTime:signal.candleTime,lastPrice:entry};
   state.trades.unshift(trade);
   await savePaper(env,state);
   return {opened:true,trade};
@@ -489,7 +536,7 @@ async function paperSnapshot(env) {
   const closed=state.trades.filter(t=>t.status!=="OPEN");
   const unrealized=open.reduce((sum,t)=>sum+paperPnl(t.direction,t.entry,Number(t.lastPrice||t.entry),t.remainingQty),0);
   const wins=closed.filter(t=>t.realizedPnl>0).length;
-  return {ok:true,config:state.config,balance:Number(state.balance.toFixed(4)),realizedPnl:Number(state.realizedPnl.toFixed(4)),unrealizedPnl:Number(unrealized.toFixed(4)),equity:Number((state.balance+unrealized).toFixed(4)),openCount:open.length,closedCount:closed.length,winRate:closed.length?Number((wins/closed.length*100).toFixed(2)):0,trades:state.trades.slice(0,200)};
+  return {ok:true,config:state.config,balance:Number(state.balance.toFixed(4)),realizedPnl:Number(state.realizedPnl.toFixed(4)),unrealizedPnl:Number(unrealized.toFixed(4)),equity:Number((state.balance+open.reduce((sum,t)=>sum+Number(t.realizedPnl||0),0)+unrealized).toFixed(4)),openCount:open.length,closedCount:closed.length,winRate:closed.length?Number((wins/closed.length*100).toFixed(2)):0,trades:state.trades.slice(0,200)};
 }
 
 async function scheduledScan(env) {
@@ -536,11 +583,44 @@ async function scheduledScan(env) {
           "\n⏱ 15M kapanış: "+new Date(signal.candleTime*1000).toISOString()+
           "\nTradingView UT Bot Alert (ATR 10, Key 3) — kapanmış mum teyidi.";
         try{
-          await openPaperSignal(env,signal);
-          await sendTelegram(env,msg);
+          if(signal.source !== "Binance"){
+            await sendTelegram(env,msg+"\n⚠️ Preflight yapılmadı: Kaynak "+String(signal.source||"bilinmiyor")+". Sanal işlem açılmadı.");
+            await env.SIGNAL_DEDUPE.put(key,"sent-non-binance",{expirationTtl:1209600});
+            sentConfirmed++;
+            continue;
+          }
+
+          const preflight = await runVercelPreflight(env,signal);
+          if(!preflight.ok){
+            await sendTelegram(env,msg+"\n⛔ Vercel preflight RED: "+String(preflight.error||"kontrol başarısız")+". Sanal işlem açılmadı.");
+            await env.SIGNAL_DEDUPE.put(key,"preflight-rejected",{expirationTtl:1209600});
+            errors.push(signal.symbol+" preflight reddedildi: "+String(preflight.error||"bilinmeyen hata"));
+            continue;
+          }
+
+          const opened=await openPaperSignal(env,signal);
+          if(!opened?.opened){
+            const reason=signal.symbol+": Preflight onaylandı ancak sanal işlem açılamadı: "+String(opened?.reason||"bilinmeyen neden");
+            errors.push(reason);
+            await sendTelegram(env,"⚠️ "+reason);
+            await env.SIGNAL_DEDUPE.put(key,"paper-not-opened",{expirationTtl:1209600});
+            continue;
+          }
           await env.SIGNAL_DEDUPE.put(key,"sent",{expirationTtl:1209600});
           sentConfirmed++;
-        }catch(e){errors.push(signal.symbol+" teyitli Telegram/sanal işlem: "+e.message);}
+          try {
+            await sendTelegram(env,msg+"\n✅ Vercel preflight: ONAYLANDI (sanal işlem açıldı, emir gönderilmedi).");
+          } catch (telegramError) {
+            errors.push(signal.symbol+": Sanal işlem açıldı ancak Telegram bildirimi başarısız: "+telegramError.message);
+            console.error("Telegram notification failed:",signal.symbol,telegramError);
+          }
+        }catch(e){
+          const reason=signal.symbol+": Preflight/işlem bağlantı hatası: "+e.message+". Sanal işlem açılmadı.";
+          errors.push(reason);
+          console.error("Cron preflight failed:",signal.symbol,e);
+          try{await sendTelegram(env,"⚠️ "+reason);}
+          catch(te){errors.push("Telegram: "+te.message);}
+        }
       }
     }
   }
@@ -615,8 +695,39 @@ async function runScanner(limit = 48, env = null, offset = 0) {
   let openedCount=0,telegramSent=0,telegramErrors=[];
   if(env?.SIGNAL_DEDUPE){
     for(const signal of results.filter(x=>x?.confirmed&&["LONG","SHORT"].includes(x.direction))){
+      const key="signal:"+signal.symbol+":"+signal.candleTime;
+      if(await env.SIGNAL_DEDUPE.get(key)) continue;
       try{
+        if(signal.source !== "Binance"){
+          const reason=signal.symbol+": Binance dışı kaynak; preflight yapılmadı, sanal işlem açılmadı.";
+          telegramErrors.push(reason);
+          await env.SIGNAL_DEDUPE.put(key,"sent-non-binance",{expirationTtl:1209600});
+          if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID){
+            try{await sendTelegram(env,"⛔ "+reason);}catch(e){telegramErrors.push("Telegram: "+e.message);}
+          }
+          continue;
+        }
+        const preflight=await runVercelPreflight(env,signal);
+        if(!preflight.ok){
+          const reason=signal.symbol+": Vercel preflight reddedildi: "+String(preflight.error||"bilinmeyen hata")+". Sanal işlem açılmadı.";
+          telegramErrors.push(reason);
+          await env.SIGNAL_DEDUPE.put(key,"preflight-rejected",{expirationTtl:1209600});
+          if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID){
+            try{await sendTelegram(env,"⛔ "+reason);}catch(e){telegramErrors.push("Telegram: "+e.message);}
+          }
+          continue;
+        }
         const opened=await openPaperSignal(env,signal);
+        if(!opened?.opened){
+          const reason=signal.symbol+": Preflight onaylandı ancak sanal işlem açılamadı: "+String(opened?.reason||"bilinmeyen neden");
+          telegramErrors.push(reason);
+          await env.SIGNAL_DEDUPE.put(key,"paper-not-opened",{expirationTtl:1209600});
+          if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID){
+            try{await sendTelegram(env,"⚠️ "+reason);}catch(e){telegramErrors.push("Telegram: "+e.message);}
+          }
+          continue;
+        }
+        await env.SIGNAL_DEDUPE.put(key,"sent",{expirationTtl:1209600});
         if(opened?.opened){
           openedCount++;
           if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID){
@@ -634,7 +745,14 @@ async function runScanner(limit = 48, env = null, offset = 0) {
             telegramErrors.push("Telegram Secret eksik.");
           }
         }
-      }catch(error){console.error("Paper open failed:",signal.symbol,error);}
+      }catch(error){
+        const reason=signal.symbol+": Preflight/işlem bağlantı hatası: "+error.message+". Sanal işlem açılmadı.";
+        telegramErrors.push(reason);
+        console.error("Scanner preflight failed:",signal.symbol,error);
+        if(env.TELEGRAM_BOT_TOKEN&&env.TELEGRAM_CHAT_ID){
+          try{await sendTelegram(env,"⚠️ "+reason);}catch(e){telegramErrors.push("Telegram: "+e.message);}
+        }
+      }
     }
     try{await markPaperTrades(env,Object.fromEntries(top.map(t=>[t.symbol,Number(t.lastPrice||0)])));}catch(error){console.error("Paper mark failed:",error);}
   }

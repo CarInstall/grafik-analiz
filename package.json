@@ -4,7 +4,7 @@
   "description": "- GitHub Pages: arayüz (index.html) - Cloudflare Worker: API (worker.js) - Piyasa verisi: Bybit V5 USDT Linear Perpetual (Cloudflare Worker üzerinden) - Görsel analiz: Google Gemini API (GEMINI_API_KEY Worker secret)",
   "main": "worker.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "node --test test/*.test.js"
   },
   "repository": {
     "type": "git",
