@@ -116,20 +116,61 @@ function calculateQuantity({
 }
 
 
+function calculateTakeProfitQuantities(quantity, symbolInfo) {
+  quantity = Number(quantity);
+
+  if (!Number.isFinite(quantity) || quantity <= 0) {
+    return { ok: false, reason: "INVALID_POSITION_QUANTITY" };
+  }
+
+  const filters = getOrderFilters(symbolInfo);
+  const step = filters.stepSize;
+  const minimum = filters.minQty;
+
+  if (!Number.isFinite(step) || step <= 0 || !minimum) {
+    return { ok: false, reason: "INVALID_EXCHANGE_FILTERS" };
+  }
+
+  const tp1 = formatStep(floorStep(quantity * 0.40, step), step);
+  const tp2 = formatStep(floorStep(quantity * 0.30, step), step);
+  const tp3 = formatStep(quantity - tp1 - tp2, step);
+
+  if ([tp1, tp2, tp3].some(q => q + 1e-12 < minimum)) {
+    return { ok: false, reason: "TAKE_PROFIT_QUANTITY_BELOW_MINIMUM" };
+  }
+
+  const total = formatStep(tp1 + tp2 + tp3, step);
+
+  if (Math.abs(total - quantity) > step * 1e-8) {
+    return { ok: false, reason: "TAKE_PROFIT_QUANTITY_MISMATCH" };
+  }
+
+  return {
+    ok: true,
+    tp1,
+    tp2,
+    tp3,
+    total
+  };
+}
+
 function calculateTradePlan({
   entry,
   stop,
   availableBalance,
+  walletBalance = availableBalance,
   symbolInfo,
   brackets,
   currentTotalMargin = 0
 }) {
-  const balance = Number(availableBalance);
+  const available = Number(availableBalance);
+  const balance = Number(walletBalance);
   entry = Number(entry);
   stop = Number(stop);
 
   if (
     !Number.isFinite(balance) || balance <= 0 ||
+    !Number.isFinite(available) || available <= 0 ||
     !Number.isFinite(entry) || entry <= 0 ||
     !Number.isFinite(stop) || stop <= 0 ||
     entry === stop
@@ -148,68 +189,128 @@ function calculateTradePlan({
 
   const distance = Math.abs(entry - stop);
 
-  const riskBudget = balance * config.risk.maxLossPct;
+  // Teminat ve maksimum zarar ayrı ayrı sınırlandırılır.
   const marginCap = balance * config.risk.maxMarginPerTradePct;
+  const riskBudget = Math.min(
+    marginCap * config.risk.maxLossMarginMultiplier,
+    balance * config.risk.maxLossPct
+  );
   const totalMarginCap = balance * config.risk.maxTotalMarginPct;
 
-  // Pozisyon miktarını önce maksimum zarar sınırına göre belirle.
-  const maxQty = floorStep(riskBudget / distance, filters.stepSize);
-
-  // Binance minimum miktar ve nominal şartları.
   const minQtyByNotional = ceilStep(
     filters.minNotional / entry,
     filters.stepSize
   );
+  const minimumQty = Math.max(filters.minQty, minQtyByNotional);
 
-  const minimumQty = Math.max(
-    filters.minQty,
-    minQtyByNotional
-  );
+  const minLeverage = Number(config.leverage.minimum);
+  const maxLeverage = Number(config.leverage.maximum);
 
-  if (maxQty + 1e-12 < minimumQty) {
+  if (
+    !Number.isInteger(minLeverage) ||
+    !Number.isInteger(maxLeverage) ||
+    minLeverage <= 0 ||
+    maxLeverage < minLeverage
+  ) {
+    return { ok: false, reason: "INVALID_LEVERAGE_RANGE" };
+  }
+
+  let quantity = 0;
+  let notional = 0;
+  let estimatedStopLoss = 0;
+  let selectedLeverage = 0;
+  let bracket = null;
+  let totalMarginRejected = false;
+
+  // Binance API yanıtındaki ilgili sembolün kaldıraç kademelerini seç.
+  const symbolBrackets = Array.isArray(brackets)
+    ? (
+        brackets.some(row => row && row.symbol === symbolInfo.symbol)
+          ? (brackets.find(row => row && row.symbol === symbolInfo.symbol)?.brackets || [])
+          : brackets
+      )
+    : (brackets?.brackets || brackets);
+
+  // Zarar bütçesine göre pozisyon büyüklüğünü belirle.
+  // En düşük yeterli kaldıraçtan başlayarak ilerle.
+  currentTotalMargin = Number(currentTotalMargin);
+
+  if (!Number.isFinite(currentTotalMargin) || currentTotalMargin < 0) {
+    return { ok: false, reason: "INVALID_CURRENT_TOTAL_MARGIN" };
+  }
+
+  const maxQtyByLoss = riskBudget / distance;
+
+  for (let candidate = minLeverage; candidate <= maxLeverage; candidate++) {
+    const candidateQty = formatStep(
+      floorStep(maxQtyByLoss, filters.stepSize),
+      filters.stepSize
+    );
+
+    if (candidateQty < minimumQty) continue;
+
+    const candidateNotional = candidateQty * entry;
+    const candidateRequiredMargin = candidateNotional / candidate;
+
+    if (candidateRequiredMargin > marginCap + 1e-10) continue;
+
+    if (
+      currentTotalMargin + candidateRequiredMargin >
+      totalMarginCap + 1e-10
+    ) {
+      totalMarginRejected = true;
+      continue;
+    }
+
+    const candidateBracket = getMaximumLeverage(
+      symbolBrackets,
+      candidateNotional
+    );
+
+    if (!candidateBracket || candidateBracket.maxLeverage < candidate) {
+      continue;
+    }
+
+    quantity = candidateQty;
+    notional = candidateNotional;
+    estimatedStopLoss = quantity * distance;
+    selectedLeverage = candidate;
+    bracket = candidateBracket;
+    break;
+  }
+
+  if (!selectedLeverage && totalMarginRejected) {
     return {
       ok: false,
-      reason: "MINIMUM_ORDER_EXCEEDS_MAX_LOSS_BUDGET",
-      riskBudget,
+      reason: "TOTAL_MARGIN_LIMIT_EXCEEDED"
+    };
+  }
+
+  if (!selectedLeverage) {
+    return {
+      ok: false,
+      reason: "NO_VALID_LEVERAGE_OR_MINIMUM_ORDER",
       minimumQty,
-      maxQty
+      minimumLeverage: minLeverage,
+      maximumLeverage: maxLeverage
     };
   }
 
-  const quantity = formatStep(maxQty, filters.stepSize);
-  const notional = quantity * entry;
-  const estimatedStopLoss = quantity * distance;
-
-  // Gerçek kaldıraç ihtiyacı teminat sınırına göre hesaplanır.
-  const requiredLeverage = Math.max(
-    config.leverage.minimum,
-    Math.ceil(notional / marginCap)
-  );
-
-  // Binance'in ilgili nominal tutar için izin verdiği kademe.
-  const bracket = getMaximumLeverage(brackets, notional);
-
-  if (!bracket) {
-    return { ok: false, reason: "LEVERAGE_BRACKET_NOT_FOUND" };
-  }
-
-  if (bracket.maxLeverage < config.leverage.minimum) {
+  if (estimatedStopLoss > riskBudget + 1e-10) {
     return {
       ok: false,
-      reason: "BINANCE_LEVERAGE_BELOW_MINIMUM",
-      exchangeMaximum: bracket.maxLeverage
+      reason: "MAX_LOSS_LIMIT_EXCEEDED",
+      estimatedStopLoss,
+      riskBudget,
+      marginCap
     };
   }
 
-  if (requiredLeverage > bracket.maxLeverage) {
-    return {
-      ok: false,
-      reason: "REQUIRED_LEVERAGE_EXCEEDS_BINANCE_LIMIT",
-      requiredLeverage,
-      exchangeMaximum: bracket.maxLeverage
-    };
+  if (notional < filters.minNotional) {
+    return { ok: false, reason: "MINIMUM_NOTIONAL_NOT_MET" };
   }
 
+  const requiredLeverage = selectedLeverage;
   const requiredMargin = notional / requiredLeverage;
   currentTotalMargin = Number(currentTotalMargin);
 
@@ -217,19 +318,15 @@ function calculateTradePlan({
     return { ok: false, reason: "TRADE_MARGIN_LIMIT_EXCEEDED" };
   }
 
+  if (requiredMargin > available + 1e-10) {
+    return { ok: false, reason: "INSUFFICIENT_AVAILABLE_BALANCE" };
+  }
+
   if (
     currentTotalMargin + requiredMargin >
     totalMarginCap + 1e-10
   ) {
     return { ok: false, reason: "TOTAL_MARGIN_LIMIT_EXCEEDED" };
-  }
-
-  if (estimatedStopLoss > riskBudget + 1e-10) {
-    return { ok: false, reason: "MAX_LOSS_LIMIT_EXCEEDED" };
-  }
-
-  if (notional < filters.minNotional) {
-    return { ok: false, reason: "MINIMUM_NOTIONAL_NOT_MET" };
   }
 
   return {
@@ -251,6 +348,7 @@ module.exports = {
   getMaximumLeverage,
   calculateLevels,
   calculateQuantity,
+  calculateTakeProfitQuantities,
   calculateTradePlan,
   floorStep,
   ceilStep,
