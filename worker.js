@@ -66,10 +66,10 @@ async function runVercelPreflight(env, signal) {
 }
 
 
-async function runVercelExecution(env, signal) {
+async function runVercelExecution(env, signal, manualDemo = false) {
   const demoEnabled =
     env.BINANCE_FUTURES_ENV === "demo" &&
-    env.REAL_TRADING_DEMO_EXECUTION_ENABLED === "true";
+    (env.REAL_TRADING_DEMO_EXECUTION_ENABLED === "true" || manualDemo === true);
   const liveEnabled =
     env.BINANCE_FUTURES_ENV === "live" &&
     env.LIVE_TRADING === "true" &&
@@ -1270,6 +1270,60 @@ export default {
         const id = env.TRADING_LOCK.idFromName("global-account-lock");
         const stub = env.TRADING_LOCK.get(id);
         return await stub.fetch("https://trading-lock.internal/", request);
+      }
+      if (url.pathname === "/demo-test/execute" && request.method === "POST") {
+        if (env.BINANCE_FUTURES_ENV !== "demo") {
+          return json({ ok:false, error:"DEMO_MODE_REQUIRED" }, 423);
+        }
+        const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
+        if (!env.REAL_TRADING_API_SECRET || supplied !== env.REAL_TRADING_API_SECRET) {
+          return json({ ok:false, error:"UNAUTHORIZED" }, 401);
+        }
+        if (!env.SIGNAL_DEDUPE) return json({ ok:false, error:"SIGNAL_DEDUPE_KV_MISSING" }, 503);
+        const active = await env.SIGNAL_DEDUPE.get("live:trade:active");
+        if (active) return json({ ok:false, error:"ACTIVE_TRADE_ALREADY_EXISTS" }, 409);
+        const body = await request.json();
+        const signal = {
+          source:"Binance",
+          symbol:String(body.symbol || "").toUpperCase(),
+          direction:body.direction,
+          entry:Number(body.entry),
+          candleTime:Number(body.candleTime),
+          timeframe:"15m",
+          confirmed:true
+        };
+        if (!/^[A-Z0-9]{2,30}USDT$/.test(signal.symbol) ||
+            !["LONG","SHORT"].includes(signal.direction) ||
+            !Number.isFinite(signal.entry) || signal.entry <= 0 ||
+            !Number.isFinite(signal.candleTime) || signal.candleTime <= 0) {
+          return json({ ok:false, error:"INVALID_DEMO_TEST_SIGNAL" }, 400);
+        }
+        const preflight = await runVercelPreflight(env, signal);
+        if (!preflight.ok) return json({ ok:false, error:"PREFLIGHT_REJECTED", details:preflight }, 409);
+        const executed = await runVercelExecution(env, signal, true);
+        if (!executed?.ok || executed.protectionVerified !== true ||
+            !Array.isArray(executed.protectiveOrderIds) || executed.protectiveOrderIds.length !== 4) {
+          return json({ ok:false, error:executed?.error || "PROTECTIVE_ORDERS_NOT_CONFIRMED" }, 409);
+        }
+        const liveTrade = {
+          tradeId: signal.symbol + ":" + String(signal.candleTime),
+          symbol: executed.symbol,
+          direction: executed.direction,
+          candleTime: signal.candleTime,
+          averagePrice: Number(executed.averagePrice),
+          executedQty: Number(executed.executedQty),
+          levels: executed.levels,
+          tpQuantities: executed.tpQuantities,
+          protectiveOrderIds: executed.protectiveOrderIds.map(Number),
+          stopAlgoId: Number(executed.protectiveOrderIds[0]),
+          tpAlgoIds: executed.protectiveOrderIds.slice(1).map(Number),
+          stopStage:0,
+          pendingStopCancelIds:[],
+          createdAt:new Date().toISOString(),
+          testMode:"DEMO_MANUAL"
+        };
+        await env.SIGNAL_DEDUPE.put("live:trade:active", JSON.stringify(liveTrade));
+        return json({ ok:true, mode:"demo", scannerExecutionEnabled:env.REAL_TRADING_DEMO_EXECUTION_ENABLED === "true", trade:liveTrade, protectionVerified:true });
       }
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
