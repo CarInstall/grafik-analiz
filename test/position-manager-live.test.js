@@ -39,7 +39,7 @@ test("Pozisyon yönü uyuşmazsa yönetim durur",async()=>{
  await assert.rejects(manageTrade(base,api),/POSITION_DIRECTION_MISMATCH/);
 });
 test("Yeni stop doğrulanamazsa eski stop iptal edilmez",async()=>{
- const {api,orders}=mockApi({getAlgoOrder:async id=>Number(id)===201?{algoId:201,algoStatus:"NEW",symbol:"ETHUSDT"}:{algoId:101,algoStatus:"NEW",triggerPrice:"98.5"}});
+ const {api,orders}=mockApi({getAlgoOrder:async id=>Number(id)===201?{algoId:201,algoStatus:"NEW",symbol:"ETHUSDT"}:Number(id)===102?{algoId:102,algoStatus:"TRIGGERED",actualOrderId:"2002"}:Number(id)===101?{algoId:101,algoStatus:"NEW",triggerPrice:"98.5"}:{algoId:Number(id),algoStatus:"NEW"}});
  await assert.rejects(manageTrade(base,api),/REPLACEMENT_STOP_NOT_VERIFIED/);
  assert.equal(orders.get(101).algoStatus,"NEW");
 });
