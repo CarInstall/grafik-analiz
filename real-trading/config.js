@@ -16,12 +16,13 @@ module.exports = Object.freeze({
     maxConcurrentPositions: 1,
     maxMarginPerTradePct: 0.05,
     maxTotalMarginPct: 0.20,
+    maxLossMarginMultiplier: 2,
     maxLossPct: 0.05
   },
 
   leverage: {
     minimum: 40,
-    maximum: null,
+    maximum: 67,
     marginType: "CROSSED"
   },
 

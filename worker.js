@@ -1,3 +1,5 @@
+import { TradingLock } from "./trading-lock.mjs";
+export { TradingLock };
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
@@ -61,6 +63,122 @@ async function runVercelPreflight(env, signal) {
     };
   }
   return result;
+}
+
+
+async function runVercelExecution(env, signal, manualDemo = false) {
+  const demoEnabled =
+    env.BINANCE_FUTURES_ENV === "demo" &&
+    (env.REAL_TRADING_DEMO_EXECUTION_ENABLED === "true" || manualDemo === true);
+  const liveEnabled =
+    env.BINANCE_FUTURES_ENV === "live" &&
+    env.LIVE_TRADING === "true" &&
+    env.REAL_TRADING_EXECUTION_ENABLED === "true";
+
+  if (!demoEnabled && !liveEnabled) {
+    return { ok:false, error:"EXECUTION_DISABLED_OR_MODE_MISMATCH" };
+  }
+
+  if (!env.REAL_TRADING_API_SECRET) {
+    return { ok:false, error:"EXECUTION_SECRET_MISSING" };
+  }
+
+  if (
+    !signal ||
+    signal.source !== "Binance" ||
+    signal.confirmed !== true ||
+    !["LONG", "SHORT"].includes(signal.direction) ||
+    !Number.isFinite(Number(signal.entry)) ||
+    !Number.isFinite(Number(signal.candleTime))
+  ) {
+    return { ok:false, error:"SIGNAL_NOT_ELIGIBLE" };
+  }
+
+  const response = await fetch(
+    "https://grafik-analiz.vercel.app/api/real-trading-execute",
+    {
+      method:"POST",
+      headers:{
+        "Content-Type":"application/json",
+        "Authorization":"Bearer " + env.REAL_TRADING_API_SECRET
+      },
+      body:JSON.stringify({
+        ...signal,
+        timeframe:"15m",
+        confirmed:true
+      }),
+      signal:AbortSignal.timeout(60000)
+    }
+  );
+
+  const result = await readApiJson(response, "Vercel execution");
+
+  if (!response.ok || result.ok !== true || result.protectionVerified !== true) {
+    return {
+      ok:false,
+      error:result.error || "EXECUTION_NOT_CONFIRMED",
+      status:response.status
+    };
+  }
+
+  return result;
+}
+
+async function runVercelPositionManager(env) {
+  if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE_KV_MISSING");
+  const key = "live:trade:active";
+  const raw = await env.SIGNAL_DEDUPE.get(key);
+  if (!raw) return { managed: false, reason: "NO_ACTIVE_TRADE" };
+
+  let trade;
+  try { trade = JSON.parse(raw); }
+  catch { throw new Error("ACTIVE_TRADE_STATE_INVALID"); }
+
+  if (!env.REAL_TRADING_API_SECRET) throw new Error("POSITION_MANAGER_SECRET_MISSING");
+  const response = await fetch("https://grafik-analiz.vercel.app/api/real-trading-manage", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + env.REAL_TRADING_API_SECRET
+    },
+    body: JSON.stringify({ trade }),
+    signal: AbortSignal.timeout(25000)
+  });
+  const result = await readApiJson(response, "Vercel position manager");
+
+  if (!response.ok || result.ok !== true) {
+    const reason = String(result.error || "POSITION_MANAGEMENT_FAILED");
+    const alertKey = "live:manager-error:" + String(trade.tradeId || trade.symbol) + ":" + reason;
+    if (!(await env.SIGNAL_DEDUPE.get(alertKey))) {
+      await sendTelegram(env, "🚨 POZİSYON YÖNETİCİSİ UYARISI\n" +
+        trade.symbol + " " + trade.direction + "\n" + reason +
+        "\nMevcut koruma emirleri korunmuştur; hesap ve emirler kontrol edilmeli.");
+      await env.SIGNAL_DEDUPE.put(alertKey, "sent", { expirationTtl: 3600 });
+    }
+    return { managed: false, error: reason };
+  }
+
+  if (result.closed === true) {
+    await env.SIGNAL_DEDUPE.delete(key);
+    await sendTelegram(env, "✅ POZİSYON KAPANDI\n" + trade.symbol +
+      "\nPozisyon sıfırlandı ve bu işleme ait koruma emirleri temizlendi.");
+    return { managed: true, closed: true };
+  }
+
+  if (!result.trade || result.trade.symbol !== trade.symbol) {
+    throw new Error("POSITION_MANAGER_STATE_INVALID");
+  }
+  await env.SIGNAL_DEDUPE.put(key, JSON.stringify(result.trade));
+
+  for (const warning of (Array.isArray(result.warnings) ? result.warnings : [])) {
+    const alertKey = "live:manager-warning:" + String(trade.tradeId || trade.symbol) + ":" + warning;
+    if (!(await env.SIGNAL_DEDUPE.get(alertKey))) {
+      await sendTelegram(env, "⚠️ POZİSYON YÖNETİCİSİ\n" + trade.symbol +
+        "\n" + warning + "\nEski koruma emri doğrulanmadan iptal edilmez.");
+      await env.SIGNAL_DEDUPE.put(alertKey, "sent", { expirationTtl: 3600 });
+    }
+  }
+  return { managed: true, closed: false, warnings: result.warnings || [] };
 }
 
 async function bybitFallback(path) {
@@ -222,52 +340,114 @@ async function binance(path) {
 }
 
 
-async function binanceSignedGet(path, env) {
-  if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) throw new Error("Binance API Secret eksik.");
-  const params = new URLSearchParams({ recvWindow:"5000", timestamp:String(Date.now()) });
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(env.BINANCE_API_SECRET), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(params.toString()));
-  const hex = Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2,"0")).join("");
-  params.set("signature", hex);
-  const response = await fetch("https://fapi.binance.com" + path + "?" + params.toString(), {
-    method:"GET",
-    headers:{"X-MBX-APIKEY":env.BINANCE_API_KEY,"Accept":"application/json"},
-    signal:AbortSignal.timeout(12000)
-  });
-  const data = await readApiJson(response,"Binance imzalı hesap API");
-  if (!response.ok || (data && typeof data === "object" && Number(data.code) < 0)) {
-    throw new Error("Binance hesap API HTTP " + response.status + ": " + (data.msg || "API hatası"));
+
+function getBinanceAccountConfig(env) {
+  const mode = env.BINANCE_FUTURES_ENV;
+
+  if (mode === "demo") {
+    if (!env.BINANCE_DEMO_API_KEY || !env.BINANCE_DEMO_API_SECRET) {
+      throw new Error("Binance Demo API Key veya Secret eksik.");
+    }
+    return {
+      baseUrl: "https://demo-fapi.binance.com",
+      apiKey: env.BINANCE_DEMO_API_KEY,
+      apiSecret: env.BINANCE_DEMO_API_SECRET
+    };
   }
+
+  if (mode === "live") {
+    if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) {
+      throw new Error("Binance Live API Key veya Secret eksik.");
+    }
+    return {
+      baseUrl: "https://fapi.binance.com",
+      apiKey: env.BINANCE_API_KEY,
+      apiSecret: env.BINANCE_API_SECRET
+    };
+  }
+
+  throw new Error("BINANCE_FUTURES_ENV demo veya live olarak ayarlanmalı.");
+}
+
+async function binanceSignedResponse(path, env) {
+  const accountConfig = getBinanceAccountConfig(env);
+  const params = new URLSearchParams({
+    recvWindow: "5000",
+    timestamp: String(Date.now())
+  });
+
+  const encoder = new TextEncoder();
+  const key = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(accountConfig.apiSecret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+
+  const signature = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    encoder.encode(params.toString())
+  );
+
+  const hex = Array.from(new Uint8Array(signature),
+    b => b.toString(16).padStart(2, "0")
+  ).join("");
+
+  params.set("signature", hex);
+
+  return fetch(
+    accountConfig.baseUrl + path + "?" + params.toString(),
+    {
+      method: "GET",
+      headers: {
+        "X-MBX-APIKEY": accountConfig.apiKey,
+        "Accept": "application/json"
+      },
+      signal: AbortSignal.timeout(12000)
+    }
+  );
+}
+
+async function binanceSignedGet(path, env) {
+  const response = await binanceSignedResponse(path, env);
+  const data = await readApiJson(response, "Binance imzalı hesap API");
+
+  if (!response.ok ||
+      (data && typeof data === "object" && Number(data.code) < 0)) {
+    throw new Error(
+      "Binance hesap API HTTP " + response.status + ": " +
+      (data.msg || "API hatası")
+    );
+  }
+
   return data;
 }
 
-
 async function binanceSignedDiagnostic(env) {
-  if (!env.BINANCE_API_KEY || !env.BINANCE_API_SECRET) {
-    return { ok:false, error:"Binance API Key veya Secret eksik." };
+  try {
+    const response = await binanceSignedResponse("/fapi/v2/account", env);
+    const raw = await response.text();
+
+    return {
+      ok: response.ok,
+      mode: env.BINANCE_FUTURES_ENV,
+      upstreamStatus: response.status,
+      contentType: response.headers.get("content-type") || null,
+      server: response.headers.get("server") || null,
+      cfRay: response.headers.get("cf-ray") || null,
+      bodyPreview: raw.slice(0, 320).replace(/\s+/g, " ").trim(),
+      checkedAt: new Date().toISOString()
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      mode: env.BINANCE_FUTURES_ENV || null,
+      error: error?.message || String(error),
+      checkedAt: new Date().toISOString()
+    };
   }
-  const params = new URLSearchParams({ recvWindow:"5000", timestamp:String(Date.now()) });
-  const encoder = new TextEncoder();
-  const key = await crypto.subtle.importKey("raw", encoder.encode(env.BINANCE_API_SECRET), {name:"HMAC",hash:"SHA-256"}, false, ["sign"]);
-  const signature = await crypto.subtle.sign("HMAC", key, encoder.encode(params.toString()));
-  const hex = Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2,"0")).join("");
-  params.set("signature", hex);
-  const response = await fetch("https://fapi.binance.com/fapi/v2/account?" + params.toString(), {
-    method:"GET",
-    headers:{"X-MBX-APIKEY":env.BINANCE_API_KEY,"Accept":"application/json"},
-    signal:AbortSignal.timeout(12000)
-  });
-  const raw = await response.text();
-  return {
-    ok:response.ok,
-    upstreamStatus:response.status,
-    contentType:response.headers.get("content-type") || null,
-    server:response.headers.get("server") || null,
-    cfRay:response.headers.get("cf-ray") || null,
-    bodyPreview:raw.slice(0,320).replace(/\\s+/g," ").trim(),
-    checkedAt:new Date().toISOString()
-  };
 }
 
 async function getBinanceAccountStatus(env) {
@@ -328,7 +508,7 @@ function calcEma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;le
 function calcRma(a,n){let o=Array(a.length).fill(null);if(a.length<n)return o;let v=a.slice(0,n).reduce((x,y)=>x+y,0)/n;o[n-1]=v;for(let i=n;i<a.length;i++){v=(v*(n-1)+a[i])/n;o[i]=v}return o}
 function calcRsiWilder(closes,n=14){if(closes.length<=n)return 50;const gains=[],losses=[];for(let i=1;i<closes.length;i++){const d=closes[i]-closes[i-1];gains.push(Math.max(d,0));losses.push(Math.max(-d,0))}const ag=calcRma(gains,n),al=calcRma(losses,n),g=ag.at(-1),l=al.at(-1);if(l===0)return 100;if(g===0)return 0;return 100-100/(1+g/l)}
 function toBars(rows){return rows.map(k=>({time:Math.floor(Number(k[0])/1000),open:Number(k[1]),high:Number(k[2]),low:Number(k[3]),close:Number(k[4]),volume:Number(k[5]),closeTime:Number(k[6])}))}
-function isExcludedNonCrypto(symbol){return /^(XAU|XAG|NVDA|SOXL|SOXS|EWY|TSLA|AAPL|AMZN|MSFT|META|GOOGL|COIN|MSTR|USO|UNG|GLD|SLV)USDT$/.test(symbol)}
+function isExcludedNonCrypto(symbol){return /^(XAU|XAG|NVDA|SOXL|SOXS|EWY|TSLA|AAPL|AMZN|MSFT|META|GOOGL|COIN|MSTR|USO|UNG|GLD|SLV|ANTHROPIC|SNDK|SKHYNIX|MU|QQQ|SPY|IWM|DIA|AMD|INTC|AVGO|ORCL|IBM|NFLX|PLTR|HOOD|BABA|TQQQ|SQQQ)USDT$/.test(String(symbol||"").toUpperCase())}
 function calcUtBotSignal(bars,keyValue=3,atrPeriod=10){
   if(!Array.isArray(bars)||bars.length<atrPeriod+2)return {signal:"NONE",stop:null,atr:null};
   const tr=bars.map((b,i)=>i===0?b.high-b.low:Math.max(b.high-b.low,Math.abs(b.high-bars[i-1].close),Math.abs(b.low-bars[i-1].close)));
@@ -372,20 +552,80 @@ function findSwings(bars, left=2, right=2) {
 
 async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
   if(isExcludedNonCrypto(symbol))return null;
-  const path="/fapi/v1/klines?symbol="+encodeURIComponent(symbol)+"&interval=15m&limit=120";
-  // Web scanner and Cron use the same Bybit feed and identical UT Bot calculation.
-  const market=await getKlinesWithSource(symbol,"15m",120);
-  const raw=market.data;
-  const source=market.source;
-  const now=Date.now();
-  const closedRows=getClosedRows(raw,now);
-  const liveRows=raw.filter(row=>Number(row[6])>=now);
-  if(closedRows.length<20)return {symbol,source,direction:"TAKİP",confirmed:false,earlyDirection:"",earlyEntry:null,earlyStop:null,earlyTp:null,entry:null,stop:null,tp1:null,tp2:null,tp3:null,score:0,reason:"Yeterli kapanmış 15M mum yok.",strategy:"15M UT Bot Alert (ATR 10, Key 3)"};
-  const bars=toBars(closedRows),last=bars.at(-1),ut=calcUtBotSignal(bars,3,10);
-  const closes=bars.map(b=>b.close),currentRsi=calcRsiWilder(closes,14),prior=bars.slice(-21,-1);
+
+  const query = (interval) =>
+    "/fapi/v1/klines?" + new URLSearchParams({
+      symbol,
+      interval,
+      limit:"250"
+    }).toString();
+
+  const providers = [
+    ["Binance", binance],
+    ["OKX", okxFallback],
+    ["Bybit", bybitFallback],
+    ["Gate.io", gateFallback]
+  ];
+
+  let market=null, trendMarket=null, source=null;
+  const providerErrors=[];
+
+  for(const [name,fetcher] of providers){
+    try{
+      const [rows15m,rows1h] = await Promise.all([
+        fetcher(query("15m")),
+        fetcher(query("1h"))
+      ]);
+
+      if(!Array.isArray(rows15m)||!Array.isArray(rows1h)){
+        throw new Error("Mum verisi dizi formatında değil.");
+      }
+
+      if(rows15m.length<200||rows1h.length<200){
+        throw new Error("Yeterli sayıda mum verisi alınamadı.");
+      }
+
+      market={source:name,data:rows15m};
+      trendMarket={source:name,data:rows1h};
+      source=name;
+      break;
+    }catch(error){
+      providerErrors.push(name+": "+(error?.message||String(error)));
+    }
+  }
+
+  if(!market||!trendMarket){
+    return null;
+  }
+
+  const now = Date.now();
+  const closedRows = getClosedRows(market.data,now);
+  const trendRows = getClosedRows(trendMarket.data,now);
+  const liveRows = market.data.filter(row=>Number(row[6])>=now);
+
+  if(closedRows.length<200||trendRows.length<200)return null;
+
+  const bars=toBars(closedRows),trendBars=toBars(trendRows);
+  const last=bars.at(-1),trendLast=trendBars.at(-1);
+  const ut=calcUtBotSignal(bars,3,10);
+  const closes=bars.map(b=>b.close);
+  const trendCloses=trendBars.map(b=>b.close);
+  const ema15=calcEma(closes,200).at(-1);
+  const ema1h=calcEma(trendCloses,200).at(-1);
+  const currentRsi=calcRsiWilder(closes,14);
+  const prior=bars.slice(-21,-1);
   const avgVol=prior.reduce((sum,b)=>sum+b.volume,0)/Math.max(1,prior.length);
   const volumeRatio=avgVol>0?last.volume/avgVol:0;
-  const direction=ut.signal==="BUY"?"LONG":ut.signal==="SELL"?"SHORT":"TAKİP";
+
+  const rsiOk=currentRsi>=20 && currentRsi<=70;
+  const volumeOk=volumeRatio>=1.2;
+  const longTrend=last.close>ema15 && trendLast.close>ema1h;
+  const shortTrend=last.close<ema15 && trendLast.close<ema1h;
+
+  const direction=
+    ut.signal==="BUY" && longTrend && rsiOk && volumeOk ? "LONG" :
+    ut.signal==="SELL" && shortTrend && rsiOk && volumeOk ? "SHORT" : "TAKİP";
+
   const confirmed=direction!=="TAKİP";
   const entry=confirmed?last.close:null;
   const stop=confirmed?(direction==="LONG"?entry*0.985:entry*1.015):null;
@@ -394,12 +634,15 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
       ? [entry*1.02,entry*1.025,entry*1.03]
       : [entry*0.98,entry*0.975,entry*0.97])
     : [null,null,null];
+
   const liveRow=liveRows.length?liveRows[liveRows.length-1]:null;
   let earlyDirection="",earlyEntry=null,earlyStop=null,earlyTp=null,earlyCandleTime=null;
+
   if(liveRow){
     const liveBars=bars.concat(toBars([liveRow]));
     const liveUt=calcUtBotSignal(liveBars,3,10);
     earlyDirection=liveUt.signal==="BUY"?"LONG":liveUt.signal==="SELL"?"SHORT":"";
+
     if(earlyDirection){
       earlyEntry=Number(liveRow[4]);
       earlyStop=earlyDirection==="LONG"?earlyEntry*0.98:earlyEntry*1.02;
@@ -407,9 +650,55 @@ async function analyzeSignalSymbol(symbol,ticker,marketSource="bybit"){
       earlyCandleTime=Math.floor(Number(liveRow[0])/1000);
     }
   }
-  const score=confirmed?Math.min(100,80+(volumeRatio>=1.2?10:0)+(currentRsi>=55&&direction==="LONG"||currentRsi<=45&&direction==="SHORT"?10:0)):0;
-  const reason=direction==="LONG"?"15M UT Bot BUY: kapanmış mum teyidi.":direction==="SHORT"?"15M UT Bot SELL: kapanmış mum teyidi.":"Son kapanmış 15M mumda yeni UT Bot kesişimi yok.";
-  return {symbol,source,direction,entry,stop,tp1:targets[0],tp2:targets[1],tp3:targets[2],riskReward:confirmed?"1R / 1.5R / 2R":"—",candleTime:last.time,price:last.close,score,longScore:direction==="LONG"?score:0,shortScore:direction==="SHORT"?score:0,rsi:Number(currentRsi.toFixed(2)),volumeRatio:Number(volumeRatio.toFixed(2)),support:ut.stop,resistance:ut.stop,confirmed,earlyDirection,earlyEntry,earlyStop,earlyTp,earlyCandleTime,trend4h:"15M UT BOT",structure1h:"—",ema200_4h:null,ema50_1h:null,ema20_15m:null,strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",reason,change24h:Number(ticker?.priceChangePercent||0),quoteVolume:Number(ticker?.quoteVolume||0)};
+
+  const score=confirmed
+    ? Math.min(100,80+(volumeRatio>=1.2?10:0)+(currentRsi>=55&&direction==="LONG"||currentRsi<=45&&direction==="SHORT"?10:0))
+    : 0;
+
+  const reason=direction==="LONG"
+    ?"15M UT Bot BUY: kapanmış mum teyidi."
+    :direction==="SHORT"
+      ?"15M UT Bot SELL: kapanmış mum teyidi."
+      :"Son kapanmış 15M mumda yeni UT Bot kesişimi yok.";
+
+  return {
+    symbol,
+    source,
+    direction,
+    entry,
+    stop,
+    tp1:targets[0],
+    tp2:targets[1],
+    tp3:targets[2],
+    riskReward:confirmed?"1R / 1.5R / 2R":"—",
+    candleTime:last.time,
+    price:last.close,
+    score,
+    longScore:direction==="LONG"?score:0,
+    shortScore:direction==="SHORT"?score:0,
+    rsi:Number(currentRsi.toFixed(2)),
+    volumeRatio:Number(volumeRatio.toFixed(2)),
+    support:ut.stop,
+    resistance:ut.stop,
+    confirmed,
+    earlyDirection,
+    earlyEntry,
+    earlyStop,
+    earlyTp,
+    earlyCandleTime,
+    timeframe:"15m",
+    trend4h:"EMA200 1H + 15M",
+    structure1h:"EMA200",
+    ema200_1h:Number(ema1h.toFixed(8)),
+    ema200_15m:Number(ema15.toFixed(8)),
+    ema200_4h:null,
+    ema50_1h:null,
+    ema20_15m:null,
+    strategy:"15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum",
+    reason,
+    change24h:Number(ticker?.priceChangePercent||0),
+    quoteVolume:Number(ticker?.quoteVolume||0)
+  };
 }
 async function sendTelegram(env, message) {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) throw new Error("TELEGRAM_BOT_TOKEN veya TELEGRAM_CHAT_ID Secret eksik.");
@@ -598,6 +887,58 @@ async function scheduledScan(env) {
             continue;
           }
 
+          const executionEnabled =
+            (env.BINANCE_FUTURES_ENV === "demo" &&
+             env.REAL_TRADING_DEMO_EXECUTION_ENABLED === "true") ||
+            (env.BINANCE_FUTURES_ENV === "live" &&
+             env.LIVE_TRADING === "true" &&
+             env.REAL_TRADING_EXECUTION_ENABLED === "true");
+
+          if (executionEnabled) {
+            const executed = await runVercelExecution(env,signal);
+            if (!executed?.ok || executed.protectionVerified !== true) {
+              const reason = signal.symbol+": Emir yürütme onaylanmadı: "+
+                String(executed?.error||"koruma emirleri doğrulanamadı");
+              errors.push(reason);
+              await env.SIGNAL_DEDUPE.put(key,"execution-rejected",{expirationTtl:1209600});
+              await sendTelegram(env,"⛔ "+reason+"\nOtomatik tekrar engellendi; hesap kontrol edilmeli.");
+              continue;
+            }
+
+            const liveTrade = {
+              tradeId: signal.symbol + ":" + String(signal.candleTime),
+              symbol: executed.symbol,
+              direction: executed.direction,
+              candleTime: Number(signal.candleTime),
+              averagePrice: Number(executed.averagePrice),
+              executedQty: Number(executed.executedQty),
+              levels: executed.levels,
+              tpQuantities: executed.tpQuantities,
+              protectiveOrderIds: executed.protectiveOrderIds.map(Number),
+              stopAlgoId: Number(executed.protectiveOrderIds[0]),
+              tpAlgoIds: executed.protectiveOrderIds.slice(1).map(Number),
+              stopStage: 0,
+              pendingStopCancelIds: [],
+              createdAt: new Date().toISOString()
+            };
+            try {
+              await env.SIGNAL_DEDUPE.put("live:trade:active", JSON.stringify(liveTrade));
+            } catch (stateError) {
+              const fatal = "GERÇEK POZİSYON AÇILDI ancak yönetici kaydı yazılamadı: " +
+                signal.symbol + " / " + stateError.message;
+              errors.push(fatal);
+              await sendTelegram(env, "🚨 " + fatal +
+                "\nİlk SL/TP emirleri Binance'te doğrulandı; yeni işlem açılmamalı ve hesap hemen kontrol edilmeli.");
+              await env.SIGNAL_DEDUPE.put(key,"execution-state-persist-failed",{expirationTtl:1209600});
+              continue;
+            }
+            await env.SIGNAL_DEDUPE.put(key,"executed",{expirationTtl:1209600});
+            sentConfirmed++;
+            await sendTelegram(env,msg+
+              "\n✅ Binance emri açıldı. SL/TP korumaları doğrulandı; pozisyon yöneticisine kaydedildi.");
+            continue;
+          }
+
           const opened=await openPaperSignal(env,signal);
           if(!opened?.opened){
             const reason=signal.symbol+": Preflight onaylandı ancak sanal işlem açılamadı: "+String(opened?.reason||"bilinmeyen neden");
@@ -668,15 +1009,49 @@ async function analyzeSymbol(symbol) {
 }
 
 async function runScanner(limit = 48, env = null, offset = 0) {
-  // Scanner uses Binance first, then Bybit and OKX as automatic fallbacks.
-  const [info, tickers] = await Promise.all([
-    getMarketData("/fapi/v1/exchangeInfo"), getMarketData("/fapi/v1/ticker/24hr")
-  ]);
+  const providers = [
+    ["Binance", binance],
+    ["OKX", okxFallback],
+    ["Bybit", bybitFallback],
+    ["Gate.io", gateFallback]
+  ];
+
+  let info = null;
+  let tickers = null;
+  let scannerSource = null;
+  const providerErrors = [];
+
+  for (const [name, fetcher] of providers) {
+    try {
+      const [exchangeInfo, tickerData] = await Promise.all([
+        fetcher("/fapi/v1/exchangeInfo"),
+        fetcher("/fapi/v1/ticker/24hr")
+      ]);
+
+      if (!Array.isArray(exchangeInfo?.symbols) || !Array.isArray(tickerData)) {
+        throw new Error("Piyasa verisi beklenen formatta değil.");
+      }
+
+      info = exchangeInfo;
+      tickers = tickerData;
+      scannerSource = name;
+      break;
+    } catch (error) {
+      providerErrors.push(name + ": " + (error?.message || String(error)));
+    }
+  }
+
+  if (!info || !tickers) {
+    throw new Error("Tarayıcı piyasa listesi alınamadı: " + providerErrors.join(" | "));
+  }
+
   const allowed = new Set(info.symbols
     .filter(s => s.status === "TRADING" && s.contractType === "PERPETUAL" && s.quoteAsset === "USDT" && !isExcludedNonCrypto(s.symbol))
     .map(s => s.symbol));
+
   const top = tickers.filter(t => allowed.has(t.symbol))
-    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume)).slice(Math.max(0, offset), Math.max(0, offset) + Math.min(100, limit));
+    .sort((a, b) => Number(b.quoteVolume) - Number(a.quoteVolume))
+    .slice(Math.max(0, offset), Math.max(0, offset) + Math.min(100, limit));
   const results = [];
   for (let i = 0; i < top.length; i += 5) {
     const batch = await Promise.all(top.slice(i, i + 5).map(async ticker => {
@@ -685,6 +1060,7 @@ async function runScanner(limit = 48, env = null, offset = 0) {
         if (!item) return { symbol:ticker.symbol, direction:"TAKİP", confirmed:false, entry:null, stop:null, tp1:null, tp2:null, reason:"Sinyal verisi yetersiz." };
         item.change24h = Number(ticker.priceChangePercent || 0);
         item.quoteVolume = Number(ticker.quoteVolume || 0);
+        item.scannerSource = scannerSource;
         return item;
       } catch (error) {
         return { symbol: ticker.symbol, error: error.message };
@@ -868,12 +1244,87 @@ Yalnızca JSON döndür, markdown kullanma. Şema:
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(scheduledScan(env).catch(error => console.error("Scheduled scan failed:", error)));
+    ctx.waitUntil((async () => {
+      try {
+        await runVercelPositionManager(env);
+      } catch (error) {
+        console.error("Position manager failed:", error);
+        if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+          try { await sendTelegram(env, "🚨 Pozisyon yöneticisi çalıştırılamadı: " + error.message); }
+          catch (telegramError) { console.error("Position manager Telegram failed:", telegramError); }
+        }
+      }
+      const scheduledAt = new Date(controller.scheduledTime);
+      if (scheduledAt.getUTCMinutes() % 15 === 0) {
+        try { await scheduledScan(env); }
+        catch (error) { console.error("Scheduled scan failed:", error); }
+      }
+    })());
   },
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
     const url = new URL(request.url);
     try {
+      if (url.pathname === "/trading-lock" && request.method === "POST") {
+        if (!env.TRADING_LOCK) return json({ ok:false, error:"TRADING_LOCK binding bulunamadı." },503);
+        const id = env.TRADING_LOCK.idFromName("global-account-lock");
+        const stub = env.TRADING_LOCK.get(id);
+        return await stub.fetch("https://trading-lock.internal/", request);
+      }
+      if (url.pathname === "/demo-test/execute" && request.method === "POST") {
+        if (env.BINANCE_FUTURES_ENV !== "demo") {
+          return json({ ok:false, error:"DEMO_MODE_REQUIRED" }, 423);
+        }
+        const supplied = (request.headers.get("Authorization") || "").replace(/^Bearer /, "");
+        if (!env.REAL_TRADING_API_SECRET || supplied !== env.REAL_TRADING_API_SECRET) {
+          return json({ ok:false, error:"UNAUTHORIZED" }, 401);
+        }
+        if (!env.SIGNAL_DEDUPE) return json({ ok:false, error:"SIGNAL_DEDUPE_KV_MISSING" }, 503);
+        const active = await env.SIGNAL_DEDUPE.get("live:trade:active");
+        if (active) return json({ ok:false, error:"ACTIVE_TRADE_ALREADY_EXISTS" }, 409);
+        const body = await request.json();
+        const signal = {
+          source:"Binance",
+          symbol:String(body.symbol || "").toUpperCase(),
+          direction:body.direction,
+          entry:Number(body.entry),
+          candleTime:Number(body.candleTime),
+          timeframe:"15m",
+          confirmed:true
+        };
+        if (!/^[A-Z0-9]{2,30}USDT$/.test(signal.symbol) ||
+            !["LONG","SHORT"].includes(signal.direction) ||
+            !Number.isFinite(signal.entry) || signal.entry <= 0 ||
+            !Number.isFinite(signal.candleTime) || signal.candleTime <= 0) {
+          return json({ ok:false, error:"INVALID_DEMO_TEST_SIGNAL" }, 400);
+        }
+        const preflight = await runVercelPreflight(env, signal);
+        if (!preflight.ok) return json({ ok:false, error:"PREFLIGHT_REJECTED", details:preflight }, 409);
+        const executed = await runVercelExecution(env, signal, true);
+        if (!executed?.ok || executed.protectionVerified !== true ||
+            !Array.isArray(executed.protectiveOrderIds) || executed.protectiveOrderIds.length !== 4) {
+          return json({ ok:false, error:executed?.error || "PROTECTIVE_ORDERS_NOT_CONFIRMED" }, 409);
+        }
+        const liveTrade = {
+          tradeId: signal.symbol + ":" + String(signal.candleTime),
+          symbol: executed.symbol,
+          direction: executed.direction,
+          candleTime: signal.candleTime,
+          averagePrice: Number(executed.averagePrice),
+          executedQty: Number(executed.executedQty),
+          levels: executed.levels,
+          tpQuantities: executed.tpQuantities,
+          protectiveOrderIds: executed.protectiveOrderIds.map(Number),
+          stopAlgoId: Number(executed.protectiveOrderIds[0]),
+          tpAlgoIds: executed.protectiveOrderIds.slice(1).map(Number),
+          stopStage:0,
+          pendingStopCancelIds:[],
+          createdAt:new Date().toISOString(),
+          testMode:"DEMO_MANUAL"
+        };
+        await env.SIGNAL_DEDUPE.put("live:trade:active", JSON.stringify(liveTrade));
+        return json({ ok:true, mode:"demo", scannerExecutionEnabled:env.REAL_TRADING_DEMO_EXECUTION_ENABLED === "true", trade:liveTrade, protectionVerified:true });
+      }
       if (url.pathname === "/" || url.pathname === "/health") {
         return json({ ok: true, service: "chart-pattern-ai-api", status: "healthy", market: "Binance → OKX → Bybit → Gate.io otomatik yedekli USDT perpetual piyasa verisi", chartOverlay: true, telegramConfigured: Boolean(env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID), scheduledScanner: Boolean(env.SIGNAL_DEDUPE), strategy: "15M UT Bot Alert (ATR 10, Key 3) — kapanmış mum" , model: "gemini-3.5-flash-lite" });
       }
@@ -890,9 +1341,9 @@ export default {
         return json(await getBinanceAccountStatus(env));
       }
       if (url.pathname === "/telegram-test" && request.method === "POST") {
-        if (!env.GEMINI_API_KEY) return json({ ok:false, error:"GEMINI_API_KEY Secret tanımlanmamış." }, 503);
+        if (!env.TELEGRAM_TEST_TOKEN) return json({ ok:false, error:"TELEGRAM_TEST_TOKEN Secret tanımlanmamış." }, 503);
         const supplied = request.headers.get("Authorization") || "";
-        if (supplied !== "Bearer " + env.GEMINI_API_KEY) return json({ ok:false, error:"Yetkisiz istek." }, 401);
+        if (supplied !== "Bearer " + env.TELEGRAM_TEST_TOKEN) return json({ ok:false, error:"Yetkisiz istek." }, 401);
         await sendTelegram(env, "✅ Telegram bağlantı testi başarılı.\\nWorker: chart-pattern-ai-api\\nZaman: " + new Date().toISOString());
         return json({ ok:true, message:"Test bildirimi Telegram'a gönderildi." });
       }
@@ -908,7 +1359,7 @@ export default {
         const limit = Math.min(100, Math.max(1, Number.isFinite(requested) ? requested : 100));
         const safeOffset = Math.min(99, Math.max(0, Number.isFinite(offset) ? offset : 0));
         const results = await runScanner(limit,env,safeOffset);
-        return json({ ok: true, planMode:"FREE_SAFE_TOP100_IN_48_SYMBOL_CHUNKS", offset:safeOffset, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
+        return json({ ok: true, planMode:"FREE_SAFE_TOP100_IN_5_SYMBOL_CHUNKS", scannerSource: results.find(x => x.scannerSource)?.scannerSource || null, offset:safeOffset, count: results.filter(x => !x.error).length, scanned: results.length, failed: results.filter(x => x.error).length, results, updatedAt: new Date().toISOString() });
       }
       if (url.pathname === "/binance-test") {
         const candles = await getKlines("BTCUSDT", "15m", 3);

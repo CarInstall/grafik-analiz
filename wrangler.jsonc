@@ -1,18 +1,44 @@
 {
-  "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "grafik-analiz-api",
-  "main": "worker.js",
-  "compatibility_date": "2026-12-05",
-  "workers_dev": true,
-  "kv_namespaces": [
-    {
-      "binding": "SIGNAL_DEDUPE",
-      "id": "c6e25d5d203c4079a25265fd47816b74"
-    }
-  ],
-  "triggers": {
-    "crons": [
-      "*/15 * * * *"
-    ]
-  }
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "grafik-analiz-api",
+	"main": "worker.js",
+	"compatibility_date": "2026-12-05",
+	"workers_dev": true,
+	"kv_namespaces": [
+		{
+			"binding": "SIGNAL_DEDUPE",
+			"id": "c6e25d5d203c4079a25265fd47816b74"
+		},
+		{
+			"binding": "SCAN_CACHE",
+			"id": "b1251ff706a8433e8d1e337b755f680c",
+			"remote": true
+		}
+	],
+	"triggers": {
+		"crons": [
+			"* * * * *"
+		]
+	},
+	"preview_urls": false,
+	"observability": {
+		"enabled": true,
+		"logs": {
+			"enabled": true
+		}
+	},
+	"durable_objects": {
+		"bindings": [
+			{
+				"name": "TRADING_LOCK",
+				"class_name": "TradingLock"
+			}
+		]
+	},
+	"exports": {
+		"TradingLock": {
+			"type": "durable-object",
+			"storage": "sqlite"
+		}
+	}
 }
