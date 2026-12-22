@@ -124,6 +124,63 @@ async function runVercelExecution(env, signal) {
   return result;
 }
 
+async function runVercelPositionManager(env) {
+  if (!env.SIGNAL_DEDUPE) throw new Error("SIGNAL_DEDUPE_KV_MISSING");
+  const key = "live:trade:active";
+  const raw = await env.SIGNAL_DEDUPE.get(key);
+  if (!raw) return { managed: false, reason: "NO_ACTIVE_TRADE" };
+
+  let trade;
+  try { trade = JSON.parse(raw); }
+  catch { throw new Error("ACTIVE_TRADE_STATE_INVALID"); }
+
+  if (!env.REAL_TRADING_API_SECRET) throw new Error("POSITION_MANAGER_SECRET_MISSING");
+  const response = await fetch("https://grafik-analiz.vercel.app/api/real-trading-manage", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Authorization": "Bearer " + env.REAL_TRADING_API_SECRET
+    },
+    body: JSON.stringify({ trade }),
+    signal: AbortSignal.timeout(25000)
+  });
+  const result = await readApiJson(response, "Vercel position manager");
+
+  if (!response.ok || result.ok !== true) {
+    const reason = String(result.error || "POSITION_MANAGEMENT_FAILED");
+    const alertKey = "live:manager-error:" + String(trade.tradeId || trade.symbol) + ":" + reason;
+    if (!(await env.SIGNAL_DEDUPE.get(alertKey))) {
+      await sendTelegram(env, "🚨 POZİSYON YÖNETİCİSİ UYARISI\n" +
+        trade.symbol + " " + trade.direction + "\n" + reason +
+        "\nMevcut koruma emirleri korunmuştur; hesap ve emirler kontrol edilmeli.");
+      await env.SIGNAL_DEDUPE.put(alertKey, "sent", { expirationTtl: 3600 });
+    }
+    return { managed: false, error: reason };
+  }
+
+  if (result.closed === true) {
+    await env.SIGNAL_DEDUPE.delete(key);
+    await sendTelegram(env, "✅ POZİSYON KAPANDI\n" + trade.symbol +
+      "\nPozisyon sıfırlandı ve bu işleme ait koruma emirleri temizlendi.");
+    return { managed: true, closed: true };
+  }
+
+  if (!result.trade || result.trade.symbol !== trade.symbol) {
+    throw new Error("POSITION_MANAGER_STATE_INVALID");
+  }
+  await env.SIGNAL_DEDUPE.put(key, JSON.stringify(result.trade));
+
+  for (const warning of (Array.isArray(result.warnings) ? result.warnings : [])) {
+    const alertKey = "live:manager-warning:" + String(trade.tradeId || trade.symbol) + ":" + warning;
+    if (!(await env.SIGNAL_DEDUPE.get(alertKey))) {
+      await sendTelegram(env, "⚠️ POZİSYON YÖNETİCİSİ\n" + trade.symbol +
+        "\n" + warning + "\nEski koruma emri doğrulanmadan iptal edilmez.");
+      await env.SIGNAL_DEDUPE.put(alertKey, "sent", { expirationTtl: 3600 });
+    }
+  }
+  return { managed: true, closed: false, warnings: result.warnings || [] };
+}
+
 async function bybitFallback(path) {
   // Türkiye ve global erişim için resmi Bybit API alan adlarını sırayla dene.
   const hosts = ["https://api.bybit.tr", "https://api.bytick.com", "https://api.bybit.com"];
@@ -848,10 +905,37 @@ async function scheduledScan(env) {
               continue;
             }
 
+            const liveTrade = {
+              tradeId: signal.symbol + ":" + String(signal.candleTime),
+              symbol: executed.symbol,
+              direction: executed.direction,
+              candleTime: Number(signal.candleTime),
+              averagePrice: Number(executed.averagePrice),
+              executedQty: Number(executed.executedQty),
+              levels: executed.levels,
+              tpQuantities: executed.tpQuantities,
+              protectiveOrderIds: executed.protectiveOrderIds.map(Number),
+              stopAlgoId: Number(executed.protectiveOrderIds[0]),
+              tpAlgoIds: executed.protectiveOrderIds.slice(1).map(Number),
+              stopStage: 0,
+              pendingStopCancelIds: [],
+              createdAt: new Date().toISOString()
+            };
+            try {
+              await env.SIGNAL_DEDUPE.put("live:trade:active", JSON.stringify(liveTrade));
+            } catch (stateError) {
+              const fatal = "GERÇEK POZİSYON AÇILDI ancak yönetici kaydı yazılamadı: " +
+                signal.symbol + " / " + stateError.message;
+              errors.push(fatal);
+              await sendTelegram(env, "🚨 " + fatal +
+                "\nİlk SL/TP emirleri Binance'te doğrulandı; yeni işlem açılmamalı ve hesap hemen kontrol edilmeli.");
+              await env.SIGNAL_DEDUPE.put(key,"execution-state-persist-failed",{expirationTtl:1209600});
+              continue;
+            }
             await env.SIGNAL_DEDUPE.put(key,"executed",{expirationTtl:1209600});
             sentConfirmed++;
             await sendTelegram(env,msg+
-              "\n✅ Binance emir yürütüldü. SL ve TP korumaları doğrulandı.");
+              "\n✅ Binance emri açıldı. SL/TP korumaları doğrulandı; pozisyon yöneticisine kaydedildi.");
             continue;
           }
 
@@ -1160,7 +1244,22 @@ Yalnızca JSON döndür, markdown kullanma. Şema:
 
 export default {
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(scheduledScan(env).catch(error => console.error("Scheduled scan failed:", error)));
+    ctx.waitUntil((async () => {
+      try {
+        await runVercelPositionManager(env);
+      } catch (error) {
+        console.error("Position manager failed:", error);
+        if (env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID) {
+          try { await sendTelegram(env, "🚨 Pozisyon yöneticisi çalıştırılamadı: " + error.message); }
+          catch (telegramError) { console.error("Position manager Telegram failed:", telegramError); }
+        }
+      }
+      const scheduledAt = new Date(controller.scheduledTime);
+      if (scheduledAt.getUTCMinutes() % 15 === 0) {
+        try { await scheduledScan(env); }
+        catch (error) { console.error("Scheduled scan failed:", error); }
+      }
+    })());
   },
   async fetch(request, env) {
     if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
