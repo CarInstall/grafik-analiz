@@ -45,7 +45,7 @@ async function inspectTrade(t,api=client){
   }
   takeProfits.push({tp:i+1,algoId:Number(a.algoId),algoStatus:a.algoStatus,actualOrderId:a.actualOrderId||null,orderStatus:order?.status||null,executedQty:Number(order?.executedQty||0),filled});
  }
- if(stop.algoStatus!=="NEW")throw new Error("PROTECTIVE_STOP_NOT_ACTIVE:"+String(stop.algoStatus));
+ if(!["NEW","CANCELED","CANCELLED","EXPIRED"].includes(stop.algoStatus))throw new Error("PROTECTIVE_STOP_NOT_ACTIVE:"+String(stop.algoStatus));
  return{ok:true,symbol:t.symbol,positionAmt:amount,positionOpen:true,stop:{algoId:Number(stop.algoId),status:stop.algoStatus,triggerPrice:Number(stop.triggerPrice)},takeProfits,observedAt:new Date().toISOString()};
 }
 function roundStopPrice(price,tick,direction){
@@ -83,6 +83,8 @@ async function manageTrade(t,api=client){
  for(const id of updated.pendingStopCancelIds){try{if(!(await cancelAndVerify(id,api)))pending.push(id);}catch{pending.push(id);}}
  updated.pendingStopCancelIds=pending;
  const decision=getStopUpdate(updated,observation);
+ if(observation.stop.status!=="NEW"&&!decision.update)throw new Error("PROTECTIVE_STOP_NOT_ACTIVE:"+String(observation.stop.status));
+ if(observation.takeProfits[2]?.filled)throw new Error("TP3_FILLED_POSITION_REMAINS");
  if(decision.update){
   const side=updated.direction==="LONG"?"SELL":"BUY",mark=await api.getMarkPrice(updated.symbol),markPrice=Number(mark?.markPrice);
   if(!Number.isFinite(markPrice)||markPrice<=0)throw new Error("MARK_PRICE_UNAVAILABLE");
