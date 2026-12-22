@@ -91,6 +91,11 @@ async function getMarkPrice(symbol) {
   return request("GET", "/fapi/v1/premiumIndex", { symbol });
 }
 
+async function getMarkPrice(symbol) {
+  if (!/^[A-Z0-9]{3,30}$/.test(symbol || "")) throw new Error("Geçersiz sembol.");
+  return request("GET", "/fapi/v1/premiumIndex", { symbol });
+}
+
 async function getAccount() {
   return request("GET", "/fapi/v2/account", {}, true);
 }
@@ -324,6 +329,7 @@ async function createAlgoOrder(params) {
 
 module.exports = {
   getServerTime,
+  getMarkPrice,
   getMarkPrice,
   getAccount,
   getPositions,
