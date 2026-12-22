@@ -1,7 +1,7 @@
 "use strict";
 const crypto=require("crypto");
 const client=require("./binance-client");
-const TERMINAL=new Set(["CANCELED","CANCELLED","EXPIRED","FINISHED","TRIGGERED"]);
+const TERMINAL=new Set(["CANCELED","CANCELLED","EXPIRED","FINISHED"]);
 const validId=v=>Number.isInteger(Number(v))&&Number(v)>0;
 
 function validateTrade(t){
@@ -60,19 +60,31 @@ function stopClientAlgoId(t,stage){
 function verifyStopOrder(o,t,price,side){
  return Boolean(o&&validId(o.algoId)&&o.algoType==="CONDITIONAL"&&o.symbol===t.symbol&&o.side===side&&o.positionSide==="BOTH"&&o.workingType==="MARK_PRICE"&&["STOP_MARKET","STOP"].includes(o.orderType)&&o.algoStatus==="NEW"&&String(o.closePosition)==="true"&&Math.abs(Number(o.triggerPrice)-price)<1e-10);
 }
-async function cancelAndVerify(id,api){
+async function cancelAndVerify(id,api,symbol){
  if(!validId(id))throw new Error("INVALID_CANCEL_ALGO_ID");
  let a=await api.getAlgoOrder(Number(id));
  if(a.algoStatus==="NEW"){await api.cancelAlgoOrder(Number(id));a=await api.getAlgoOrder(Number(id));}
+ if(["TRIGGERED","FINISHED"].includes(a.algoStatus)&&a.actualOrderId&&symbol){
+  const childId=Number(a.actualOrderId);
+  let child=await api.getOrder(symbol,childId);
+  if(["NEW","PARTIALLY_FILLED"].includes(child.status)){
+   await api.cancelOrder(symbol,childId);
+   child=await api.getOrder(symbol,childId);
+  }
+  return ["FILLED","CANCELED","CANCELLED","EXPIRED","REJECTED"].includes(child.status);
+ }
  return TERMINAL.has(a.algoStatus);
 }
 async function closeTradeCleanup(t,api){
- const ids=new Set([...t.protectiveOrderIds.map(Number),...(t.pendingStopCancelIds||[]).map(Number),Number(t.stopAlgoId||t.protectiveOrderIds[0])].filter(validId)),unresolved=[];
- for(const id of ids){try{if(!(await cancelAndVerify(id,api)))unresolved.push(id);}catch{unresolved.push(id);}}
+ const openBefore=await api.getOpenAlgoOrders(t.symbol);
+ if(!Array.isArray(openBefore))throw new Error("OPEN_ALGO_ORDERS_RESPONSE_INVALID");
+ const managerIds=new Set([1,2].map(stage=>stopClientAlgoId(t,stage)));
+ const ids=new Set([...t.protectiveOrderIds.map(Number),...(t.pendingStopCancelIds||[]).map(Number),Number(t.stopAlgoId||t.protectiveOrderIds[0]),...openBefore.filter(o=>managerIds.has(o.clientAlgoId)).map(o=>Number(o.algoId))].filter(validId)),unresolved=[];
+ for(const id of ids){try{if(!(await cancelAndVerify(id,api,t.symbol)))unresolved.push(id);}catch{unresolved.push(id);}}
  if(unresolved.length)throw new Error("CLOSED_POSITION_PROTECTIVE_CLEANUP_UNVERIFIED:"+unresolved.join(","));
  const open=await api.getOpenAlgoOrders(t.symbol);
  if(!Array.isArray(open))throw new Error("OPEN_ALGO_ORDERS_RESPONSE_INVALID");
- if(open.some(o=>ids.has(Number(o.algoId))))throw new Error("CLOSED_POSITION_PROTECTIVE_ORDERS_REMAIN");
+ if(open.some(o=>ids.has(Number(o.algoId))||managerIds.has(o.clientAlgoId)))throw new Error("CLOSED_POSITION_PROTECTIVE_ORDERS_REMAIN");
  return{closed:true,symbol:t.symbol,protectiveOrdersCancelled:true};
 }
 async function manageTrade(t,api=client){
@@ -80,7 +92,7 @@ async function manageTrade(t,api=client){
  const observation=await inspectTrade(t,api);
  if(!observation.positionOpen)return{ok:true,...await closeTradeCleanup(t,api),trade:null};
  const updated={...t,tpAlgoIds:Array.isArray(t.tpAlgoIds)?t.tpAlgoIds.slice():t.protectiveOrderIds.slice(1),pendingStopCancelIds:Array.isArray(t.pendingStopCancelIds)?t.pendingStopCancelIds.slice():[]},warnings=[],pending=[];
- for(const id of updated.pendingStopCancelIds){try{if(!(await cancelAndVerify(id,api)))pending.push(id);}catch{pending.push(id);}}
+ for(const id of updated.pendingStopCancelIds){try{if(!(await cancelAndVerify(id,api,updated.symbol)))pending.push(id);}catch{pending.push(id);}}
  updated.pendingStopCancelIds=pending;
  const decision=getStopUpdate(updated,observation);
  if(observation.stop.status!=="NEW"&&!decision.update)throw new Error("PROTECTIVE_STOP_NOT_ACTIVE:"+String(observation.stop.status));
@@ -109,7 +121,7 @@ async function manageTrade(t,api=client){
    if(!verifyStopOrder(verified,updated,target,side))throw new Error("REPLACEMENT_STOP_NOT_VERIFIED");
    const oldId=Number(updated.stopAlgoId||updated.protectiveOrderIds[0]);
    updated.stopAlgoId=newId;updated.protectiveOrderIds=[newId,...updated.tpAlgoIds.map(Number)];updated.stopStage=decision.stage;updated.stopPrice=target;
-   if(oldId!==newId){try{if(!(await cancelAndVerify(oldId,api))){updated.pendingStopCancelIds.push(oldId);warnings.push("OLD_STOP_CANCEL_NOT_VERIFIED");}}catch{updated.pendingStopCancelIds.push(oldId);warnings.push("OLD_STOP_CANCEL_NOT_VERIFIED");}}
+   if(oldId!==newId){try{if(!(await cancelAndVerify(oldId,api,updated.symbol))){updated.pendingStopCancelIds.push(oldId);warnings.push("OLD_STOP_CANCEL_NOT_VERIFIED");}}catch{updated.pendingStopCancelIds.push(oldId);warnings.push("OLD_STOP_CANCEL_NOT_VERIFIED");}}
   }
  }else if(decision.stage>Number(updated.stopStage||0))updated.stopStage=decision.stage;
  return{ok:true,closed:false,trade:updated,observation,warnings};
