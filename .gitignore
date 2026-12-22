@@ -6,3 +6,5 @@ real-trading/state/
 
 *.bak
 backup/
+.vercel
+.env*
