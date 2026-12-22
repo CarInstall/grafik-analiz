@@ -5,8 +5,15 @@ const assert = require("node:assert/strict");
 const { inspectTrade } = require("../real-trading/position-manager");
 
 const trade = {
+  tradeId: "ETHUSDT:test",
   symbol: "ETHUSDT",
-  protectiveOrderIds: [101, 102, 103, 104]
+  direction: "LONG",
+  averagePrice: 3000,
+  levels: { stop: 2955, tp1: 3060, tp2: 3075, tp3: 3090 },
+  stopAlgoId: 101,
+  protectiveOrderIds: [101, 102, 103, 104],
+  tpAlgoIds: [102, 103, 104],
+  stopStage: 0
 };
 
 function mockApi(overrides = {}) {
